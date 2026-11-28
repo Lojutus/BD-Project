@@ -1,15 +1,6 @@
 -- ============================================================================
 -- BATERÍA DE PRUEBAS - PROGRAMACIÓN EN BASE DE DATOS (HITO 4)
 -- ============================================================================
--- Requisitos previos:
---   1. Esquema creado con init/01_esquema.sql (biblioteca.sql).
---   2. Datos base cargados con scripts/datos-prueba.sql.
---   3. Objetos creados con scripts/programacion.sql.
---
--- Cómo ejecutar:
---   psql -U <usuario> -d <base> -f postgres/scripts/pruebas-programacion.sql
---   (NO usar ON_ERROR_STOP=1 porque varios casos prueban rechazos esperados).
--- ============================================================================
 
 SET search_path TO Biblioteca;
 
@@ -23,7 +14,7 @@ SELECT * FROM descuadre;
 
 
 -- ============================================================================
--- 1. PRUEBAS DE FUNCIONES DE APOYO (José)
+-- 1. PRUEBAS DE FUNCIONES DE APOYO
 -- ============================================================================
 
 -- 1.1 en_mora y prestamos_abiertos sobre todas las cuentas de datos-prueba.sql
@@ -67,7 +58,7 @@ SELECT ejemplar_disponible('9780000000000') AS ejemplar_libre;
 
 
 -- ============================================================================
--- 2. PRUEBAS DEL PROCEDIMIENTO registrar_prestamo (José)
+-- 2. PRUEBAS DEL PROCEDIMIENTO registrar_prestamo
 -- ============================================================================
 
 -- 2.1 [DEBE FALLAR] Cuenta inexistente
@@ -137,7 +128,7 @@ ROLLBACK;
 
 
 -- ============================================================================
--- 3. PRUEBAS DEL PROCEDIMIENTO registrar_devolucion (Miguel)
+-- 3. PRUEBAS DEL PROCEDIMIENTO registrar_devolucion
 -- ============================================================================
 
 -- 3.1 [DEBE FALLAR] Préstamo inexistente
@@ -182,7 +173,7 @@ ROLLBACK;
 
 
 -- ============================================================================
--- 4. PRUEBAS DEL TRIGGER BEFORE INSERT: prestamo_validar (Carlos)
+-- 4. PRUEBAS DEL TRIGGER BEFORE INSERT: prestamo_validar
 -- ============================================================================
 
 -- 4.1 [DEBE FALLAR] INSERT directo para cuenta en mora (Elena)
@@ -224,7 +215,7 @@ ROLLBACK;
 
 
 -- ============================================================================
--- 5. PRUEBAS DE TRIGGERS AFTER: prestamo_disponibles y ejemplar_disponibles (Carlos)
+-- 5. PRUEBAS DE TRIGGERS AFTER: prestamo_disponibles y ejemplar_disponibles
 --    (Incluyen consulta de verificación descuadre de S20 antes y después)
 -- ============================================================================
 
