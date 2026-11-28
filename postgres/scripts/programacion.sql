@@ -178,11 +178,26 @@ CREATE OR REPLACE PROCEDURE registrar_devolucion(
 LANGUAGE plpgsql
 SET search_path = Biblioteca
 AS $$
+DECLARE
+    v_isbn     varchar(13);
+    v_ejemplar smallint;
 BEGIN
-    -- TODO (Miguel): ejecutar UPDATE prestamo SET fecha_devolucion = CURRENT_DATE
-    -- WHERE id_prestamo = p_id_prestamo AND fecha_devolucion IS NULL;
-    -- validar IF NOT FOUND THEN RAISE EXCEPTION ...; END IF;
-    -- y emitir RAISE NOTICE.
+    -- 1. Cerrar el préstamo solo si existe y sigue abierto, recuperando
+    --    el libro y el ejemplar devueltos para el mensaje informativo.
+    UPDATE prestamo
+    SET    fecha_devolucion = CURRENT_DATE
+    WHERE  id_prestamo = p_id_prestamo
+      AND  fecha_devolucion IS NULL
+    RETURNING isbn_libro, numero_ejemplar INTO v_isbn, v_ejemplar;
+
+    -- 2. Si no se actualizó ninguna fila, el préstamo no existe o ya fue devuelto.
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El préstamo % no existe o ya fue devuelto.', p_id_prestamo;
+    END IF;
+
+    -- 3. Mostrar un mensaje informativo.
+    RAISE NOTICE 'Devolución registrada: id_prestamo = %, isbn = %, ejemplar = %, fecha = %',
+        p_id_prestamo, v_isbn, v_ejemplar, CURRENT_DATE;
 END;
 $$;
 
