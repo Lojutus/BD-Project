@@ -36,8 +36,28 @@ actualizar_disponibles()
 
 El documento de programación especifica las reglas del negocio que debe
 cumplir cada función. Aquí también se describen para facilitar la consulta.
-**La información se encuentra en el archivo `scripts/programacion`.**
+**La información se encuentra en el archivo `programacion.sql`.**
 
+# Lógica en la base de datos
+
+La implementación declarativa y procedimental se concentra en
+`postgres/init/programacion.sql`. Los procedimientos son los puntos de entrada
+previstos para las operaciones de negocio de la API del M7; las funciones de
+consulta pueden usarse para evaluar reglas y diagnóstico, y los triggers
+protegen las operaciones realizadas directamente sobre las tablas.
+
+| Objeto | Tipo | Tabla | Evento (triggers) | Regla que implementa |
+|---|---|---|---|---|
+| `en_mora(p_documento)` | Función | `prestamo` | — | Devuelve verdadero si la cuenta tiene al menos un préstamo abierto cuyo `fecha_limite` es anterior a `CURRENT_DATE`; una fecha límite igual al día actual no implica mora. |
+| `prestamos_abiertos(p_documento)` | Función | `prestamo` | — | Cuenta los préstamos de la cuenta cuyo `fecha_devolucion` es `NULL`. |
+| `ejemplar_disponible(p_isbn)` | Función | `ejemplar`, `prestamo` | — | Selecciona el menor número de ejemplar libre para el ISBN, excluyendo ejemplares con préstamos abiertos; devuelve `NULL` si no existe el libro o no quedan ejemplares disponibles. |
+| `registrar_prestamo(p_documento, p_isbn)` | Procedimiento | `cuenta`, `libro`, `ejemplar`, `prestamo` | — | Punto de entrada de la API para registrar un préstamo: valida existencia de cuenta y libro, ausencia de mora y disponibilidad de ejemplar; crea el préstamo con fecha actual y límite de 14 días. |
+| `registrar_devolucion(p_id_prestamo)` | Procedimiento | `prestamo` | — | Punto de entrada de la API para devolver un préstamo abierto: exige que el préstamo exista y tenga `fecha_devolucion IS NULL`, y establece la fecha de devolución a `CURRENT_DATE`. |
+| `validar_prestamo()` | Función | `prestamo` | — | Función ejecutada por el trigger `prestamo_validar`; completa fechas predeterminadas y rechaza préstamos abiertos de cuentas en mora. |
+| `prestamo_validar` | Trigger | `prestamo` | `BEFORE INSERT` | Invoca `validar_prestamo()` en cada inserción: rellena `fecha_inicio` y `fecha_limite` si son `NULL` y permite registros históricos cerrados. |
+| `actualizar_disponibles()` | Función | `libro`, `ejemplar`, `prestamo` | — | Función compartida ejecutada por los triggers de disponibilidad; recalcula `libro.ejemplares_disponibles` como total de ejemplares menos préstamos abiertos. |
+| `prestamo_disponibles` | Trigger | `prestamo` | `AFTER INSERT OR DELETE OR UPDATE OF isbn_libro, fecha_devolucion` | Recalcula los libros afectados después de cambios en préstamos. En `UPDATE` recalcula tanto el ISBN anterior como el nuevo. |
+| `ejemplar_disponibles` | Trigger | `ejemplar` | `AFTER INSERT OR DELETE OR UPDATE OF isbn_libro` | Recalcula los libros afectados después de cambios en los ejemplares. En `UPDATE` recalcula tanto el ISBN anterior como el nuevo. |
 ## Descripción de las funciones
 
 ### `en_mora`
