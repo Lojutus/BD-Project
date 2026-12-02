@@ -29,7 +29,8 @@ CREATE TABLE ejemplar(
 CREATE TABLE usuario (
     documento_usuario   varchar(10)   PRIMARY KEY  REFERENCES cuenta(documento) ,
     contrasena          varchar(255)  NOT NULL ,
-    tipo_usuario        varchar(20)   NOT NULL CHECK(tipo_usuario IN ('Lector','Bibliotecario','Administrador','Auditor'))
+    tipo_usuario        varchar(20)   NOT NULL CHECK(tipo_usuario IN ('Lector','Bibliotecario','Administrador','Auditor')),
+    activo              boolean       NOT NULL DEFAULT true   -- Hito 5: baja/inactivación sin DELETE
 );
 
 CREATE TABLE prestamo (
@@ -87,3 +88,61 @@ WHERE libros_leidos = (SELECT max(libros_leidos) FROM leidos)
 ORDER BY apellidos, nombres;
 
 
+-- ============================================================================
+-- VISTAS DEL HITO 5 (ROLES Y PERMISOS)                  Responsable: Carlos
+-- ============================================================================
+--
+-- CONVENCIONES PARA ESTA SECCIÓN:
+--   1. Vistas NORMALES (CREATE OR REPLACE VIEW), no materializadas: morosos y
+--      notificacion_mora dependen de CURRENT_DATE y deben estar siempre al día.
+--      Una vista materializada guardaría el resultado del día en que se refrescó
+--      y además quedaría vacía porque se crea antes de cargar datos-prueba.sql.
+--   2. Las vistas no exponen nunca usuario.contrasena.
+--   3. Los permisos (GRANT SELECT) NO van aquí: van en roles.sql, que se
+--      ejecuta después de biblioteca.sql y programacion.sql.
+--   4. La mora se define igual que en en_mora(): fecha_devolucion IS NULL y
+--      fecha_limite < CURRENT_DATE (si la fecha límite es HOY, aún no hay mora).
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Vista: catalogo                                       Responsable: Carlos
+-- Rol que la lee: biblioteca_lector y biblioteca_bibliotecario.
+-- Propósito: catálogo público de libros con su disponibilidad, para que el
+-- lector lo consulte sin tener acceso a la tabla libro.
+-- Debe retornar una fila por libro con las columnas:
+--   isbn, titulo, autor, categoria, anio_publicacion, ejemplares_disponibles.
+-- Reglas:
+--   - Tomar ejemplares_disponibles de libro (lo mantiene el trigger
+--     actualizar_disponibles; no recalcular).
+--   - Ordenar por titulo.
+--   - No incluir datos de préstamos ni de lectores.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Vista: morosos                                        Responsable: Carlos
+-- Rol que la lee: biblioteca_auditor.
+-- Propósito: reporte "lista de usuarios morosos" (sección 3.1): usuarios con al
+-- menos un préstamo vencido y no devuelto.
+-- Debe retornar una fila por usuario moroso con las columnas:
+--   documento, nombres, apellidos, correo,
+--   prestamos_en_mora  (cantidad de préstamos vencidos y abiertos),
+--   max_dias_mora      (días de mora del préstamo más atrasado:
+--                       CURRENT_DATE - fecha_limite mínima).
+-- Reglas:
+--   - Usar la misma condición de mora de la convención 4.
+--   - Ordenar por max_dias_mora DESC, luego apellidos, nombres.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Vista: notificacion_mora                              Responsable: Carlos
+-- Rol que la lee: biblioteca_auditor.
+-- Propósito: reporte "notificación de préstamos en mora" (sección 3.1). La GUI
+-- muestra esta lista con el botón "Enviar notificación" (sin acción real).
+-- Debe retornar una fila POR PRÉSTAMO en mora con las columnas:
+--   id_prestamo, documento, nombres, apellidos, correo, telefono,
+--   isbn, titulo, numero_ejemplar, fecha_limite,
+--   dias_mora (CURRENT_DATE - fecha_limite).
+-- Reglas:
+--   - Misma condición de mora de la convención 4.
+--   - Ordenar por dias_mora DESC.
+-- ----------------------------------------------------------------------------

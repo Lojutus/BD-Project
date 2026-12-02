@@ -27,6 +27,34 @@
 --      Validar existencia de lectores contra la tabla cuenta.
 --   8. Respetar exactamente los nombres y firmas definidos abajo (la batería
 --      pruebas-programacion.sql depende de ellos).
+--
+-- CONVENCIONES NUEVAS (HITO 5: ROLES Y PERMISOS):
+--   9. SECURITY DEFINER: toda rutina que sea la "única puerta" a una tabla
+--      lleva SECURITY DEFINER (corre con los permisos del dueño, curso) y
+--      SET search_path = Biblioteca, pg_temp (incluir pg_temp al final para
+--      que nadie pueda suplantar tablas con objetos temporales).
+--      Aplica a TODAS las rutinas de las secciones 4, 5 y 6, y además se debe
+--      agregar a registrar_prestamo, registrar_devolucion y
+--      actualizar_disponibles (el trigger corre con los permisos de quien lo
+--      dispara; sin esto el INSERT de un ejemplar por el bibliotecario falla
+--      al actualizar libro.ejemplares_disponibles).
+--  10. Sin DELETE: las bajas se hacen con usuario.activo = false. Ningún
+--      procedimiento borra filas.
+--  11. Contraseñas: los procedimientos reciben p_contrasena YA hasheada con
+--      bcrypt por la API. La base nunca recibe ni guarda texto plano.
+--  12. Sin validación de tipo de usuario: las rutinas NO validan tipo_usuario
+--      ni distinguen quién las llama. Los permisos se otorgan después, en
+--      roles.sql, que se ejecuta una vez corridos programacion.sql y
+--      biblioteca.sql (EXECUTE solo para el rol que corresponde).
+--      Única excepción: crear_lector inserta tipo_usuario = 'Lector' como
+--      valor fijo (la columna es NOT NULL), no como validación.
+--  13. Validar existencia antes de actuar y usar IF NOT FOUND tras UPDATE,
+--      igual que registrar_devolucion.
+--  14. Los GRANT/REVOKE NO van en este archivo: van en roles.sql, que se
+--      ejecuta después de programacion.sql y biblioteca.sql.
+--  16. Responsables (ver la etiqueta "Responsable:" de cada rutina):
+--      Jose (secciones 4 y 5), Miguel (sección 6), Carlos (sección 7 y las
+--      vistas en biblioteca.sql).
 -- ============================================================================
 
 SET search_path TO Biblioteca;
@@ -119,7 +147,8 @@ CREATE OR REPLACE PROCEDURE registrar_prestamo(
     p_isbn      varchar
 )
 LANGUAGE plpgsql
-SET search_path = Biblioteca
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 DECLARE
     v_ejemplar    smallint;
@@ -174,7 +203,8 @@ CREATE OR REPLACE PROCEDURE registrar_devolucion(
     p_id_prestamo integer
 )
 LANGUAGE plpgsql
-SET search_path = Biblioteca
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 DECLARE
     v_isbn     varchar(13);
@@ -257,7 +287,8 @@ EXECUTE FUNCTION validar_prestamo();
 CREATE OR REPLACE FUNCTION actualizar_disponibles()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = Biblioteca
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 DECLARE
     v_isbn_nuevo varchar(13) := NULL;
@@ -293,3 +324,206 @@ CREATE TRIGGER ejemplar_disponibles
 AFTER INSERT OR DELETE OR UPDATE OF isbn_libro ON ejemplar
 FOR EACH ROW
 EXECUTE FUNCTION actualizar_disponibles();
+
+-- ============================================================================
+-- SECCIÓN 4: GESTIÓN DE CUENTAS DE PERSONAL (HITO 5)    Responsable: Jose
+-- Rol que las ejecuta: biblioteca_administrador (el EXECUTE se otorga en
+-- roles.sql). Las rutinas no validan el tipo de usuario.
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: crear_personal                         Responsable: Jose
+-- Regla de negocio: Crea una cuenta de personal (bibliotecario o auditor):
+-- inserta en cuenta y en usuario en la misma transacción.
+-- Parámetros:
+--   p_documento     varchar  -- documento (8 a 10 dígitos)
+--   p_nombres       varchar
+--   p_apellidos     varchar
+--   p_correo        varchar
+--   p_telefono      varchar  -- 10 dígitos
+--   p_contrasena    varchar  -- hash bcrypt generado por la API
+--   p_tipo_usuario  varchar  -- tipo de usuario de la cuenta nueva
+-- Validaciones obligatorias (en orden, con RAISE EXCEPTION claro):
+--   1. No debe existir una cuenta con p_documento.
+--   2. No debe existir una cuenta con p_correo.
+--   (Los formatos de documento, correo y teléfono los validan los CHECK.)
+-- Resultado: una fila en cuenta y una en usuario con activo = true.
+-- RAISE NOTICE con documento y tipo de usuario creado.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: editar_personal                        Responsable: Jose
+-- Regla de negocio: Modifica los datos de contacto de una cuenta de personal.
+-- No cambia documento, contraseña, tipo de usuario ni estado activo.
+-- Parámetros:
+--   p_documento  varchar  -- cuenta a editar
+--   p_nombres    varchar
+--   p_apellidos  varchar
+--   p_correo     varchar
+--   p_telefono   varchar
+-- Validaciones obligatorias:
+--   1. La cuenta debe existir.
+--   2. p_correo no debe pertenecer a OTRA cuenta.
+-- Resultado: UPDATE de cuenta (nombres, apellidos, correo, telefono).
+-- RAISE NOTICE confirmando la edición.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: desactivar_personal                    Responsable: Jose
+-- Regla de negocio: Da de baja una cuenta de personal sin borrarla; la cuenta
+-- deja de poder iniciar sesión (datos_login devuelve activo = false).
+-- Parámetros:
+--   p_documento  varchar
+-- Validaciones obligatorias:
+--   1. La cuenta debe existir.
+--   2. La cuenta debe estar activa (si ya está inactiva, RAISE EXCEPTION).
+-- Resultado: usuario.activo = false. RAISE NOTICE confirmando.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: activar_personal                       Responsable: Jose
+-- Regla de negocio: Reactiva una cuenta de personal desactivada.
+-- Parámetros:
+--   p_documento  varchar
+-- Validaciones obligatorias:
+--   1. La cuenta debe existir.
+--   2. La cuenta debe estar inactiva (si ya está activa, RAISE EXCEPTION).
+-- Resultado: usuario.activo = true. RAISE NOTICE confirmando.
+-- ----------------------------------------------------------------------------
+
+
+-- ============================================================================
+-- SECCIÓN 5: GESTIÓN DE LECTORES (HITO 5)               Responsable: Jose
+-- Rol que las ejecuta: biblioteca_bibliotecario (el EXECUTE se otorga en
+-- roles.sql). Las rutinas no validan el tipo de usuario. La carga masiva por
+-- CSV llama a crear_lector una vez por fila (el bibliotecario no tiene INSERT
+-- en cuenta ni en usuario).
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: crear_lector                           Responsable: Jose
+-- Regla de negocio: Registra un lector nuevo con su cuenta de acceso:
+-- inserta en cuenta y en usuario (tipo_usuario = 'Lector') en la misma
+-- transacción.
+-- Parámetros:
+--   p_documento   varchar
+--   p_nombres     varchar
+--   p_apellidos   varchar
+--   p_correo      varchar
+--   p_telefono    varchar
+--   p_contrasena  varchar  -- hash bcrypt generado por la API
+-- Validaciones obligatorias (en orden):
+--   1. No debe existir una cuenta con p_documento.
+--   2. No debe existir una cuenta con p_correo.
+-- Resultado: una fila en cuenta y una en usuario con tipo 'Lector' (fijo en
+-- el código, no es parámetro) y activo = true. RAISE NOTICE con el documento.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: editar_lector                          Responsable: Jose
+-- Regla de negocio: Modifica los datos de contacto de un lector.
+-- No cambia documento, contraseña, tipo de usuario ni estado activo.
+-- Parámetros:
+--   p_documento  varchar
+--   p_nombres    varchar
+--   p_apellidos  varchar
+--   p_correo     varchar
+--   p_telefono   varchar
+-- Validaciones obligatorias:
+--   1. La cuenta debe existir.
+--   2. p_correo no debe pertenecer a OTRA cuenta.
+-- Resultado: UPDATE de cuenta (nombres, apellidos, correo, telefono).
+-- RAISE NOTICE confirmando la edición.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: desactivar_lector                      Responsable: Jose
+-- Regla de negocio: Da de baja a un lector sin borrar su historial. Un lector
+-- inactivo no puede iniciar sesión ni recibir préstamos.
+-- Parámetros:
+--   p_documento  varchar
+-- Validaciones obligatorias (en orden):
+--   1. La cuenta debe existir.
+--   2. Debe estar activa.
+--   3. No debe tener préstamos abiertos (usar prestamos_abiertos(p_documento));
+--      si tiene, RAISE EXCEPTION indicando cuántos (primero debe devolverlos).
+-- Resultado: usuario.activo = false. RAISE NOTICE confirmando.
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: activar_lector                         Responsable: Jose
+-- Regla de negocio: Reactiva a un lector desactivado.
+-- Parámetros:
+--   p_documento  varchar
+-- Validaciones obligatorias:
+--   1. La cuenta debe existir.
+--   2. Debe estar inactiva.
+-- Resultado: usuario.activo = true. RAISE NOTICE confirmando.
+-- ----------------------------------------------------------------------------
+
+
+-- ============================================================================
+-- SECCIÓN 6: CONSULTAS PROTEGIDAS (HITO 5)              Responsable: Miguel
+-- Funciones de solo consulta: LANGUAGE sql STABLE SECURITY DEFINER.
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Función: historial_lector                             Responsable: Miguel
+-- Rol que la ejecuta: biblioteca_lector.
+-- Regla de negocio: Permite que un lector vea SU historial y estado de
+-- préstamos (incluida su mora) sin tener SELECT sobre prestamo. La API pasa
+-- el documento del usuario autenticado, nunca un valor enviado por el cliente.
+-- Parámetros:
+--   p_documento  varchar
+-- Retorna: TABLE con una fila por préstamo de ese documento:
+--   id_prestamo, isbn, titulo, numero_ejemplar,
+--   fecha_inicio, fecha_limite, fecha_devolucion,
+--   estado  -- 'Devuelto'  si fecha_devolucion IS NOT NULL
+--           -- 'En mora'   si está abierto y fecha_limite < CURRENT_DATE
+--           -- 'Activo'    en otro caso
+-- Reglas:
+--   - Filtrar estrictamente por documento_usuario = p_documento.
+--   - Ordenar por fecha_inicio DESC.
+--   - Si el documento no existe o no tiene préstamos, retorna 0 filas (sin error).
+-- ----------------------------------------------------------------------------
+
+-- ----------------------------------------------------------------------------
+-- Función: datos_login                                  Responsable: Miguel
+-- Rol que la ejecuta: biblioteca_autenticador (único privilegio de ese rol).
+-- Regla de negocio: Única forma de leer el hash de una contraseña. Ningún
+-- perfil tiene SELECT sobre usuario; la API obtiene el hash de UNA cuenta,
+-- lo compara con bcrypt.compare y, según tipo_usuario, se conecta con el rol
+-- del perfil correspondiente.
+-- Parámetros:
+--   p_documento  varchar
+-- Retorna: TABLE (contrasena, tipo_usuario, activo) con 0 o 1 fila.
+-- Reglas:
+--   - No retorna nombres, correo ni ningún otro dato.
+--   - Si el documento no existe, retorna 0 filas (sin error, para no revelar
+--     qué documentos existen). La API responde "credenciales inválidas" tanto
+--     si no hay fila como si activo = false o el hash no coincide.
+-- ----------------------------------------------------------------------------
+
+
+-- ============================================================================
+-- SECCIÓN 7: MANTENIMIENTO DE REPORTES (HITO 5)         Responsable: Carlos
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Función: refrescar_reporte                            Responsable: Carlos
+-- Rol que la ejecuta: biblioteca_auditor.
+-- Regla de negocio: Actualiza las vistas materializadas top_prestados y
+-- top_lectores (se mantienen materializadas por rendimiento). Solo el dueño
+-- puede hacer REFRESH, por eso es SECURITY DEFINER. La API la llama antes de
+-- mostrar los reportes.
+-- Parámetros: ninguno.
+-- Retorna: void.
+-- Reglas:
+--   - Excepción a la convención 4: LANGUAGE plpgsql y VOLATILE (un REFRESH
+--     modifica datos, no puede ser STABLE).
+--   - Refrescar top_prestados y top_lectores. No toca morosos ni
+--     notificacion_mora (son vistas normales).
+--   - RAISE NOTICE indicando que los reportes se refrescaron.
+--   - Recordatorio: datos-prueba.sql debe terminar con REFRESH MATERIALIZED
+--     VIEW de ambas, porque se crean antes de cargar los datos.
+-- ----------------------------------------------------------------------------
