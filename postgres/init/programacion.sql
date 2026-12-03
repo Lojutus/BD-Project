@@ -350,7 +350,39 @@ EXECUTE FUNCTION actualizar_disponibles();
 -- Resultado: una fila en cuenta y una en usuario con activo = true.
 -- RAISE NOTICE con documento y tipo de usuario creado.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE crear_personal(
+    p_documento     varchar,
+    p_nombres       varchar,
+    p_apellidos     varchar,
+    p_correo        varchar,
+    p_telefono      varchar,
+    p_contrasena    varchar,
+    p_tipo_usuario  varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. No debe existir una cuenta con p_documento.
+    IF EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta con el documento %', p_documento;
+    END IF;
 
+    -- 2. No debe existir una cuenta con p_correo.
+    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta con el correo %', p_correo;
+    END IF;
+    --
+    -- Insertar en la tabla cuenta
+    INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
+    VALUES (p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
+
+    -- Insertar en la tabla usuario
+    INSERT INTO usuario (documento, contrasena, tipo_usuario , activo)
+    VALUES (p_documento, p_contrasena, p_tipo_usuario, true);
+
+    RAISE NOTICE 'Cuenta creada: % - Tipo: %', p_documento, p_tipo_usuario;
+END;
+$$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: editar_personal                        Responsable: Jose
 -- Regla de negocio: Modifica los datos de contacto de una cuenta de personal.
@@ -367,7 +399,37 @@ EXECUTE FUNCTION actualizar_disponibles();
 -- Resultado: UPDATE de cuenta (nombres, apellidos, correo, telefono).
 -- RAISE NOTICE confirmando la edición.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE editar_personal(
+    p_documento  varchar,
+    p_nombres    varchar,
+    p_apellidos  varchar,
+    p_correo     varchar,
+    p_telefono   varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. La cuenta debe existir.
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
 
+    -- 2. p_correo no debe pertenecer a OTRA cuenta.
+    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo AND documento <> p_documento) THEN
+        RAISE EXCEPTION 'El correo % ya pertenece a otra cuenta.', p_correo;
+    END IF;
+   
+    -- Actualizar los datos de contacto
+        UPDATE cuenta
+    SET nombres   = COALESCE(p_nombres,   nombres),
+        apellidos = COALESCE(p_apellidos, apellidos),
+        correo    = COALESCE(p_correo,    correo),
+        telefono  = COALESCE(p_telefono,  telefono)
+    WHERE documento = p_documento;
+    RAISE NOTICE 'Cuenta editada: %', p_documento;
+    -- el COALESCE dvuelve el primer valor no nulo
+END;
+$$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: desactivar_personal                    Responsable: Jose
 -- Regla de negocio: Da de baja una cuenta de personal sin borrarla; la cuenta
@@ -379,7 +441,30 @@ EXECUTE FUNCTION actualizar_disponibles();
 --   2. La cuenta debe estar activa (si ya está inactiva, RAISE EXCEPTION).
 -- Resultado: usuario.activo = false. RAISE NOTICE confirmando.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE desactivar_personal(
+    p_documento  varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. La cuenta debe existir.
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
 
+    -- 2. La cuenta debe estar activa.
+    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = true) THEN
+        RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento;
+    END IF;
+
+    -- Desactivar la cuenta
+    UPDATE usuario
+    SET activo = false
+    WHERE documento_usuario = p_documento;
+
+    RAISE NOTICE 'Cuenta desactivada: %', p_documento;
+END;
+$$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: activar_personal                       Responsable: Jose
 -- Regla de negocio: Reactiva una cuenta de personal desactivada.
@@ -390,7 +475,30 @@ EXECUTE FUNCTION actualizar_disponibles();
 --   2. La cuenta debe estar inactiva (si ya está activa, RAISE EXCEPTION).
 -- Resultado: usuario.activo = true. RAISE NOTICE confirmando.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE activar_personal(
+    p_documento  varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. La cuenta debe existir.
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
 
+    -- 2. La cuenta debe estar inactiva.
+    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = false) THEN
+        RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento;
+    END IF;
+
+    -- Activar la cuenta
+    UPDATE usuario
+    SET activo = true
+    WHERE documento_usuario = p_documento;
+
+    RAISE NOTICE 'Cuenta activada: %', p_documento;
+END;
+$$;
 
 -- ============================================================================
 -- SECCIÓN 5: GESTIÓN DE LECTORES (HITO 5)               Responsable: Jose
@@ -418,7 +526,38 @@ EXECUTE FUNCTION actualizar_disponibles();
 -- Resultado: una fila en cuenta y una en usuario con tipo 'Lector' (fijo en
 -- el código, no es parámetro) y activo = true. RAISE NOTICE con el documento.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE crear_lector(
+    p_documento   varchar,
+    p_nombres     varchar,
+    p_apellidos   varchar,
+    p_correo      varchar,
+    p_telefono    varchar,
+    p_contrasena  varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. No debe existir una cuenta con p_documento.
+    IF EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento;
+    END IF;
 
+    -- 2. No debe existir una cuenta con p_correo.
+    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo;
+    END IF;
+
+    -- Insertar en la tabla cuenta
+    INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
+    VALUES (p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
+
+    -- Insertar en la tabla usuario
+    INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario, activo)
+    VALUES (p_documento, p_contrasena, 'Lector', true);
+
+    RAISE NOTICE 'Lector creado: % , %', p_documento, p_nombres;
+END;
+$$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: editar_lector                          Responsable: Jose
 -- Regla de negocio: Modifica los datos de contacto de un lector.
@@ -435,7 +574,36 @@ EXECUTE FUNCTION actualizar_disponibles();
 -- Resultado: UPDATE de cuenta (nombres, apellidos, correo, telefono).
 -- RAISE NOTICE confirmando la edición.
 -- ----------------------------------------------------------------------------
+CREATE PROCEDURE editar_lector(
+    p_documento  varchar,
+    p_nombres    varchar,
+    p_apellidos  varchar,
+    p_correo     varchar,
+    p_telefono   varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. La cuenta debe existir.
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
 
+    -- 2. p_correo no debe pertenecer a OTRA cuenta.
+    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo AND documento <> p_documento) THEN
+        RAISE EXCEPTION 'El correo % ya está en uso por otra cuenta.', p_correo;
+    END IF;
+
+    -- Actualizar la tabla cuenta
+    UPDATE cuenta
+    SET nombres   = COALESCE(p_nombres,   nombres),
+        apellidos = COALESCE(p_apellidos, apellidos),
+        correo    = COALESCE(p_correo,    correo),
+        telefono  = COALESCE(p_telefono,  telefono)
+    WHERE documento = p_documento;
+    RAISE NOTICE 'Lector actualizado: % , %', p_documento, p_nombres;
+END;
+$$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: desactivar_lector                      Responsable: Jose
 -- Regla de negocio: Da de baja a un lector sin borrar su historial. Un lector
@@ -449,7 +617,36 @@ EXECUTE FUNCTION actualizar_disponibles();
 --      si tiene, RAISE EXCEPTION indicando cuántos (primero debe devolverlos).
 -- Resultado: usuario.activo = false. RAISE NOTICE confirmando.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE desactivar_lector(
+    p_documento  varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. La cuenta debe existir.
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
 
+    -- 2. Debe estar activa.
+    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = true) THEN
+        RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento;
+    END IF;
+
+    -- 3. No debe tener préstamos abiertos.
+    IF prestamos_abiertos(p_documento) > 0 THEN
+        RAISE EXCEPTION 'La cuenta con documento % tiene % préstamos abiertos. Debe devolverlos primero.',
+            p_documento, prestamos_abiertos(p_documento);
+    END IF;
+
+    -- Desactivar la cuenta
+    UPDATE usuario
+    SET activo = false
+    WHERE documento_usuario = p_documento;
+
+    RAISE NOTICE 'Lector desactivado: %', p_documento;
+END;
+$$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: activar_lector                         Responsable: Jose
 -- Regla de negocio: Reactiva a un lector desactivado.
@@ -461,7 +658,30 @@ EXECUTE FUNCTION actualizar_disponibles();
 -- Resultado: usuario.activo = true. RAISE NOTICE confirmando.
 -- ----------------------------------------------------------------------------
 
+CREATE OR REPLACE PROCEDURE activar_lector(
+    p_documento  varchar
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- 1. La cuenta debe existir.
+    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
 
+    -- 2. Debe estar inactiva.
+    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = false) THEN
+        RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento;
+    END IF;
+
+    -- Activar la cuenta
+    UPDATE usuario
+    SET activo = true
+    WHERE documento_usuario = p_documento;
+
+    RAISE NOTICE 'Lector activado: %', p_documento;
+END;
+$$;
 -- ============================================================================
 -- SECCIÓN 6: CONSULTAS PROTEGIDAS (HITO 5)              Responsable: Miguel
 -- Funciones de solo consulta: LANGUAGE sql STABLE SECURITY DEFINER.
