@@ -55,25 +55,34 @@
 --  16. Responsables (ver la etiqueta "Responsable:" de cada rutina):
 --      Jose (secciones 4 y 5), Miguel (sección 6), Carlos (sección 7 y las
 --      vistas en biblioteca.sql).
+--  17. Modularización: toda operación SQL (SELECT de validación, INSERT,
+--      UPDATE) que usan los procedimientos vive en una función de la
+--      SECCIÓN 1. Los procedimientos solo validan llamando a esas funciones,
+--      lanzan los errores y muestran los mensajes.
+--      Las funciones de apoyo NO llevan SECURITY DEFINER (son SECURITY
+--      INVOKER): dentro de un procedimiento SECURITY DEFINER corren con los
+--      permisos del dueño, pero si un rol las llama directamente fallan por
+--      falta de privilegios sobre las tablas. Así no se abre otra puerta.
 -- ============================================================================
 
 SET search_path TO Biblioteca;
 
 -- ============================================================================
--- SECCIÓN 1: FUNCIONES DE APOYO 
+-- SECCIÓN 1: FUNCIONES DE APOYO
 -- ============================================================================
 
--- ----------------------------------------------------------------------------
--- Regla de negocio: Determina si una cuenta tiene mora activa. Una cuenta está
--- en mora cuando tiene al menos un préstamo abierto (fecha_devolucion IS NULL)
--- cuya fecha_limite ya pasó estrictamente (fecha_limite < CURRENT_DATE).
--- Si la fecha_limite es HOY, todavía NO está en mora.
--- ----------------------------------------------------------------------------
+-- ---------------------------------------------------------------------------
+-- 1.1 Consultas sobre préstamos y libros
+-- ---------------------------------------------------------------------------
+
+-- Retorna true si la cuenta tiene al menos un préstamo abierto con fecha_limite
+-- ya vencida (fecha_limite < CURRENT_DATE). Si la fecha_limite es HOY, todavía
+-- NO está en mora.
 CREATE OR REPLACE FUNCTION en_mora(p_documento varchar)
 RETURNS boolean
 LANGUAGE sql
 STABLE
-SET search_path = Biblioteca
+SET search_path = Biblioteca, pg_temp
 AS $$
     SELECT EXISTS (
         SELECT 1
@@ -84,15 +93,12 @@ AS $$
     );
 $$;
 
--- ----------------------------------------------------------------------------
--- Regla de negocio: Cuenta cuántos préstamos abiertos (sin devolver) tiene
--- actualmente una cuenta. Sirve como apoyo de consulta y diagnóstico.
--- ----------------------------------------------------------------------------
+-- Retorna cuántos préstamos abiertos (sin devolver) tiene la cuenta.
 CREATE OR REPLACE FUNCTION prestamos_abiertos(p_documento varchar)
 RETURNS bigint
 LANGUAGE sql
 STABLE
-SET search_path = Biblioteca
+SET search_path = Biblioteca, pg_temp
 AS $$
     SELECT COUNT(*)
     FROM prestamo
@@ -100,17 +106,13 @@ AS $$
       AND fecha_devolucion IS NULL;
 $$;
 
--- ----------------------------------------------------------------------------
--- Regla de negocio: Selecciona un ejemplar libre de un libro (ISBN) para poder
--- prestarlo. Retorna el menor numero_ejemplar que no tenga un préstamo abierto
--- en prestamo, o NULL si el libro no existe o todos sus ejemplares están
--- prestados.
--- ----------------------------------------------------------------------------
+-- Retorna el menor numero_ejemplar libre del libro, o NULL si el libro no
+-- existe o todos sus ejemplares están prestados.
 CREATE OR REPLACE FUNCTION ejemplar_disponible(p_isbn varchar)
 RETURNS smallint
 LANGUAGE sql
 STABLE
-SET search_path = Biblioteca
+SET search_path = Biblioteca, pg_temp
 AS $$
     SELECT e.numero_ejemplar
     FROM ejemplar e
@@ -126,8 +128,213 @@ AS $$
     LIMIT 1;
 $$;
 
+-- Retorna true si existe un libro con el ISBN dado.
+CREATE OR REPLACE FUNCTION existe_libro(p_isbn varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (SELECT 1 FROM libro WHERE isbn = p_isbn);
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 1.2 Consultas sobre cuentas y usuarios
+-- ---------------------------------------------------------------------------
+
+-- Retorna true si existe una cuenta con ese documento O ese correo.
+-- Pasar NULL en uno de los dos para buscar solo por el otro.
+CREATE OR REPLACE FUNCTION validacion_cuenta(p_documento varchar, p_correo varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM cuenta
+        WHERE documento = p_documento
+           OR correo = p_correo
+    );
+$$;
+
+-- Retorna true si el correo NO pertenece a una cuenta distinta de p_documento.
+CREATE OR REPLACE FUNCTION validacion_documento_correo(p_documento varchar, p_correo varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT NOT EXISTS (
+        SELECT 1
+        FROM cuenta
+        WHERE correo = p_correo
+          AND documento <> p_documento
+    );
+$$;
+
+-- Retorna true si el usuario existe y está activo.
+CREATE OR REPLACE FUNCTION cuenta_activa(p_documento varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM usuario
+        WHERE documento_usuario = p_documento
+          AND activo = true
+    );
+$$;
+
+-- Retorna true si el usuario existe y está inactivo.
+CREATE OR REPLACE FUNCTION cuenta_inactiva(p_documento varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM usuario
+        WHERE documento_usuario = p_documento
+          AND activo = false
+    );
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 1.3 Operaciones de escritura (INSERT / UPDATE)
+-- Son plpgsql y VOLATILE porque modifican datos (no pueden ser STABLE).
+-- ---------------------------------------------------------------------------
+
+-- Inserta un préstamo abierto con plazo de 14 días y retorna su id_prestamo.
+-- Nota: la fecha límite debería contar solo días hábiles, pero por
+-- simplicidad se usa CURRENT_DATE + 14.
+CREATE OR REPLACE FUNCTION insertar_prestamo(
+    p_documento varchar,
+    p_isbn      varchar,
+    p_ejemplar  smallint
+)
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+DECLARE
+    v_id_prestamo integer;
+BEGIN
+    INSERT INTO prestamo (documento_usuario, isbn_libro, numero_ejemplar, fecha_inicio, fecha_limite)
+    VALUES (p_documento, p_isbn, p_ejemplar, CURRENT_DATE, CURRENT_DATE + 14)
+    RETURNING id_prestamo INTO v_id_prestamo;
+
+    RETURN v_id_prestamo;
+END;
+$$;
+
+-- Cierra un préstamo abierto (fecha_devolucion = hoy) y retorna el libro y
+-- ejemplar devueltos. Si no existe o ya estaba cerrado, ambos salen NULL.
+CREATE OR REPLACE FUNCTION cerrar_prestamo(
+    p_id_prestamo integer,
+    OUT o_isbn     varchar,
+    OUT o_ejemplar smallint
+)
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE prestamo
+    SET    fecha_devolucion = CURRENT_DATE
+    WHERE  id_prestamo = p_id_prestamo
+      AND  fecha_devolucion IS NULL
+    RETURNING isbn_libro, numero_ejemplar INTO o_isbn, o_ejemplar;
+END;
+$$;
+
+-- Inserta los datos de contacto de una cuenta nueva.
+CREATE OR REPLACE FUNCTION insertar_cuenta(
+    p_documento  varchar,
+    p_nombres    varchar,
+    p_apellidos  varchar,
+    p_correo     varchar,
+    p_telefono   varchar
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
+    VALUES (p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
+END;
+$$;
+
+-- Inserta el usuario de acceso (hash bcrypt, tipo) de una cuenta, activo.
+CREATE OR REPLACE FUNCTION insertar_usuario(
+    p_documento     varchar,
+    p_contrasena    varchar,
+    p_tipo_usuario  varchar
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario, activo)
+    VALUES (p_documento, p_contrasena, p_tipo_usuario, true);
+END;
+$$;
+
+-- Actualiza los datos de contacto de una cuenta; un parámetro NULL conserva
+-- el valor actual. Retorna true si se actualizó una fila.
+CREATE OR REPLACE FUNCTION actualizar_contacto(
+    p_documento  varchar,
+    p_nombres    varchar,
+    p_apellidos  varchar,
+    p_correo     varchar,
+    p_telefono   varchar
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE cuenta
+    SET nombres   = COALESCE(p_nombres,   nombres),
+        apellidos = COALESCE(p_apellidos, apellidos),
+        correo    = COALESCE(p_correo,    correo),
+        telefono  = COALESCE(p_telefono,  telefono)
+    WHERE documento = p_documento;
+
+    RETURN FOUND;
+END;
+$$;
+
+-- Cambia usuario.activo al valor dado. Retorna true si se actualizó una fila.
+CREATE OR REPLACE FUNCTION cambiar_estado_usuario(
+    p_documento  varchar,
+    p_activo     boolean
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE usuario
+    SET activo = p_activo
+    WHERE documento_usuario = p_documento;
+
+    RETURN FOUND;
+END;
+$$;
+
 -- ============================================================================
--- SECCIÓN 2: PROCEDIMIENTOS 
+-- SECCIÓN 2: PROCEDIMIENTOS
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -138,9 +345,8 @@ $$;
 --   2. El libro p_isbn debe existir en la tabla libro.
 --   3. La cuenta no debe estar en mora (usar en_mora(p_documento)).
 --   4. Debe existir un ejemplar libre (usar ejemplar_disponible(p_isbn)).
--- Si pasa todo, inserta en prestamo (fecha_inicio = CURRENT_DATE,
--- fecha_limite = CURRENT_DATE + 14) recuperando el id_prestamo generado y
--- muestra un RAISE NOTICE con id_prestamo, p_isbn y v_ejemplar.
+-- Si pasa todo, inserta en prestamo y muestra un RAISE NOTICE con
+-- id_prestamo, p_isbn y v_ejemplar.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE registrar_prestamo(
     p_documento varchar,
@@ -154,13 +360,13 @@ DECLARE
     v_ejemplar    smallint;
     v_id_prestamo integer;
 BEGIN
-    -- 1. La cuenta p_documento debe existir en la tabla cuenta.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    -- 1. La cuenta debe existir.
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
-    -- 2. El libro p_isbn debe existir en la tabla libro.
-    IF NOT EXISTS (SELECT 1 FROM libro WHERE isbn = p_isbn) THEN
+    -- 2. El libro debe existir.
+    IF NOT existe_libro(p_isbn) THEN
         RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
     END IF;
 
@@ -175,14 +381,14 @@ BEGIN
         RAISE EXCEPTION 'No hay ejemplares disponibles para el libro con ISBN %.', p_isbn;
     END IF;
 
-    -- 5. Insertar el préstamo y recuperar el id_prestamo generado.
-    -- Nota: la fecha límite debería contar solo días hábiles, pero por
-    -- simplicidad se usa CURRENT_DATE + 14.
-    INSERT INTO prestamo (documento_usuario, isbn_libro, numero_ejemplar, fecha_inicio, fecha_limite)
-    VALUES (p_documento, p_isbn, v_ejemplar, CURRENT_DATE, CURRENT_DATE + 14)
-    RETURNING id_prestamo INTO v_id_prestamo;
+    -- 5. La cuenta no debe estar inactiva.
+    IF cuenta_inactiva(p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % está inactiva.', p_documento;
+    END IF;
 
-    -- 6. Mostrar un mensaje informativo.
+    -- 6. Insertar el préstamo.
+    v_id_prestamo := insertar_prestamo(p_documento, p_isbn, v_ejemplar);
+
     RAISE NOTICE 'Préstamo registrado: id_prestamo = %, isbn = %, ejemplar = %',
         v_id_prestamo, p_isbn, v_ejemplar;
 END;
@@ -192,12 +398,9 @@ $$;
 -- Regla de negocio: Registra la devolución de un préstamo abierto marcando
 -- fecha_devolucion = CURRENT_DATE.
 -- Validaciones obligatorias:
---   - El préstamo p_id_prestamo debe existir y seguir abierto
---     (fecha_devolucion IS NULL). Si no existe o ya fue devuelto, lanzar
---     RAISE EXCEPTION claro usando IF NOT FOUND.
--- Si actualiza correctamente, mostrar un RAISE NOTICE confirmando la devolución.
--- Nota: no hace falta actualizar libro.ejemplares_disponibles aquí porque de eso
--- se encarga el trigger AFTER.
+--   - El préstamo p_id_prestamo debe existir y seguir abierto. Si no existe o
+--     ya fue devuelto, lanzar RAISE EXCEPTION claro.
+-- Nota: libro.ejemplares_disponibles lo actualiza el trigger AFTER.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE registrar_devolucion(
     p_id_prestamo integer
@@ -210,20 +413,16 @@ DECLARE
     v_isbn     varchar(13);
     v_ejemplar smallint;
 BEGIN
-    -- 1. Cerrar el préstamo solo si existe y sigue abierto, recuperando
-    --    el libro y el ejemplar devueltos para el mensaje informativo.
-    UPDATE prestamo
-    SET    fecha_devolucion = CURRENT_DATE
-    WHERE  id_prestamo = p_id_prestamo
-      AND  fecha_devolucion IS NULL
-    RETURNING isbn_libro, numero_ejemplar INTO v_isbn, v_ejemplar;
+    -- 1. Cerrar el préstamo (solo si existe y sigue abierto).
+    SELECT o_isbn, o_ejemplar
+    INTO   v_isbn, v_ejemplar
+    FROM   cerrar_prestamo(p_id_prestamo);
 
-    -- 2. Si no se actualizó ninguna fila, el préstamo no existe o ya fue devuelto.
-    IF NOT FOUND THEN
+    -- 2. Si no se cerró nada, el préstamo no existe o ya fue devuelto.
+    IF v_isbn IS NULL THEN
         RAISE EXCEPTION 'El préstamo % no existe o ya fue devuelto.', p_id_prestamo;
     END IF;
 
-    -- 3. Mostrar un mensaje informativo.
     RAISE NOTICE 'Devolución registrada: id_prestamo = %, isbn = %, ejemplar = %, fecha = %',
         p_id_prestamo, v_isbn, v_ejemplar, CURRENT_DATE;
 END;
@@ -231,34 +430,27 @@ $$;
 
 
 -- ============================================================================
--- SECCIÓN 3: TRIGGERS 
+-- SECCIÓN 3: TRIGGERS
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
 -- Regla de negocio: Protege la tabla prestamo ante cualquier INSERT (venga del
 -- procedimiento o de un INSERT directo):
---   1. Completa valores por defecto si vienen NULL:
---        - NEW.fecha_inicio := COALESCE(NEW.fecha_inicio, CURRENT_DATE);
---        - NEW.fecha_limite := COALESCE(NEW.fecha_limite, NEW.fecha_inicio + 14);
---   2. Si el préstamo que se inserta es abierto (NEW.fecha_devolucion IS NULL),
---      verifica en_mora(NEW.documento_usuario) y lanza RAISE EXCEPTION si la
---      cuenta está en mora.
---      (Si NEW.fecha_devolucion IS NOT NULL, se trata de un registro histórico
---      ya cerrado y debe permitirse).
+--   1. Completa fecha_inicio y fecha_limite si vienen NULL.
+--   2. Si el préstamo es abierto (fecha_devolucion IS NULL), bloquea cuentas
+--      en mora. Los registros históricos ya cerrados se permiten.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION validar_prestamo()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = Biblioteca
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
-    -- Rellena fechas por defecto y bloquea préstamos abiertos de cuentas en mora.    
     NEW.fecha_inicio := COALESCE(NEW.fecha_inicio, CURRENT_DATE);
     NEW.fecha_limite := COALESCE(NEW.fecha_limite, NEW.fecha_inicio + 14);
-    IF NEW.fecha_devolucion IS NULL THEN
-        IF en_mora(NEW.documento_usuario) THEN
-         RAISE EXCEPTION 'La cuenta con documento % está en mora.', NEW.documento_usuario;
-        END IF;
+
+    IF NEW.fecha_devolucion IS NULL AND en_mora(NEW.documento_usuario) THEN
+        RAISE EXCEPTION 'La cuenta con documento % está en mora.', NEW.documento_usuario;
     END IF;
 
     RETURN NEW;
@@ -272,17 +464,9 @@ FOR EACH ROW
 EXECUTE FUNCTION validar_prestamo();
 
 -- ----------------------------------------------------------------------------
--- Regla de negocio: Mantiene sincronizada la columna desnormalizada
--- libro.ejemplares_disponibles ante cualquier cambio en prestamo o ejemplar
--- (INSERT, DELETE o UPDATE de columnas relevantes), usando la fórmula exacta:
---   total de ejemplares del libro - préstamos abiertos del libro.
--- IMPORTANTE sobre TG_OP:
---   - Solo consultar NEW.isbn_libro cuando TG_OP IN ('INSERT', 'UPDATE').
---   - Solo consultar OLD.isbn_libro cuando TG_OP IN ('DELETE', 'UPDATE').
---   (En UPDATE donde cambie isbn_libro, deben recalcularse AMBOS libros: el
---   anterior OLD.isbn_libro y el nuevo NEW.isbn_libro).
--- Ambos tables (prestamo y ejemplar) tienen la columna isbn_libro, así que
--- esta misma función puede servir para los dos triggers.
+-- Regla de negocio: Mantiene sincronizada libro.ejemplares_disponibles
+-- (total de ejemplares - préstamos abiertos) ante cambios en prestamo o
+-- ejemplar. En UPDATE que cambie isbn_libro recalcula ambos libros.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION actualizar_disponibles()
 RETURNS trigger
@@ -294,13 +478,13 @@ DECLARE
     v_isbn_nuevo varchar(13) := NULL;
     v_isbn_viejo varchar(13) := NULL;
 BEGIN
-    -- Recalcula ejemplares_disponibles para el/los libros afectados.
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         v_isbn_nuevo := NEW.isbn_libro;
     END IF;
     IF TG_OP IN ('DELETE', 'UPDATE') THEN
-     v_isbn_viejo := OLD.isbn_libro;
+        v_isbn_viejo := OLD.isbn_libro;
     END IF;
+
     UPDATE libro l
     SET    ejemplares_disponibles =
            (SELECT count(*) FROM ejemplar e
@@ -308,7 +492,8 @@ BEGIN
          - (SELECT count(*) FROM prestamo p
             WHERE  p.isbn_libro = l.isbn
               AND  p.fecha_devolucion IS NULL)
-WHERE  l.isbn IN (v_isbn_nuevo, v_isbn_viejo);
+    WHERE  l.isbn IN (v_isbn_nuevo, v_isbn_viejo);
+
     RETURN NULL;
 END;
 $$;
@@ -333,22 +518,9 @@ EXECUTE FUNCTION actualizar_disponibles();
 
 -- ----------------------------------------------------------------------------
 -- Procedimiento: crear_personal                         Responsable: Jose
--- Regla de negocio: Crea una cuenta de personal (bibliotecario o auditor):
--- inserta en cuenta y en usuario en la misma transacción.
--- Parámetros:
---   p_documento     varchar  -- documento (8 a 10 dígitos)
---   p_nombres       varchar
---   p_apellidos     varchar
---   p_correo        varchar
---   p_telefono      varchar  -- 10 dígitos
---   p_contrasena    varchar  -- hash bcrypt generado por la API
---   p_tipo_usuario  varchar  -- tipo de usuario de la cuenta nueva
--- Validaciones obligatorias (en orden, con RAISE EXCEPTION claro):
---   1. No debe existir una cuenta con p_documento.
---   2. No debe existir una cuenta con p_correo.
---   (Los formatos de documento, correo y teléfono los validan los CHECK.)
--- Resultado: una fila en cuenta y una en usuario con activo = true.
--- RAISE NOTICE con documento y tipo de usuario creado.
+-- Crea una cuenta de personal (bibliotecario o auditor): inserta en cuenta y
+-- en usuario en la misma transacción.
+-- Validaciones: no debe existir cuenta con p_documento ni con p_correo.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE crear_personal(
     p_documento     varchar,
@@ -360,44 +532,32 @@ CREATE OR REPLACE PROCEDURE crear_personal(
     p_tipo_usuario  varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. No debe existir una cuenta con p_documento.
-    IF EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
-        RAISE EXCEPTION 'Ya existe una cuenta con el documento %', p_documento;
+    IF validacion_cuenta(p_documento, NULL) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento;
     END IF;
 
     -- 2. No debe existir una cuenta con p_correo.
-    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo) THEN
-        RAISE EXCEPTION 'Ya existe una cuenta con el correo %', p_correo;
+    IF validacion_cuenta(NULL, p_correo) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo;
     END IF;
-    --
-    -- Insertar en la tabla cuenta
-    INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
-    VALUES (p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
 
-    -- Insertar en la tabla usuario
-    INSERT INTO usuario (documento, contrasena, tipo_usuario , activo)
-    VALUES (p_documento, p_contrasena, p_tipo_usuario, true);
+    PERFORM insertar_cuenta(p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
+    PERFORM insertar_usuario(p_documento, p_contrasena, p_tipo_usuario);
 
     RAISE NOTICE 'Cuenta creada: % - Tipo: %', p_documento, p_tipo_usuario;
 END;
 $$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: editar_personal                        Responsable: Jose
--- Regla de negocio: Modifica los datos de contacto de una cuenta de personal.
--- No cambia documento, contraseña, tipo de usuario ni estado activo.
--- Parámetros:
---   p_documento  varchar  -- cuenta a editar
---   p_nombres    varchar
---   p_apellidos  varchar
---   p_correo     varchar
---   p_telefono   varchar
--- Validaciones obligatorias:
---   1. La cuenta debe existir.
---   2. p_correo no debe pertenecer a OTRA cuenta.
--- Resultado: UPDATE de cuenta (nombres, apellidos, correo, telefono).
--- RAISE NOTICE confirmando la edición.
+-- Modifica los datos de contacto de una cuenta de personal (no cambia
+-- documento, contraseña, tipo ni estado).
+-- Validaciones: la cuenta debe existir; p_correo no debe ser de OTRA cuenta.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE editar_personal(
     p_documento  varchar,
@@ -407,94 +567,85 @@ CREATE OR REPLACE PROCEDURE editar_personal(
     p_telefono   varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. La cuenta debe existir.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
     -- 2. p_correo no debe pertenecer a OTRA cuenta.
-    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo AND documento <> p_documento) THEN
+    IF NOT validacion_documento_correo(p_documento, p_correo) THEN
         RAISE EXCEPTION 'El correo % ya pertenece a otra cuenta.', p_correo;
     END IF;
-   
-    -- Actualizar los datos de contacto
-        UPDATE cuenta
-    SET nombres   = COALESCE(p_nombres,   nombres),
-        apellidos = COALESCE(p_apellidos, apellidos),
-        correo    = COALESCE(p_correo,    correo),
-        telefono  = COALESCE(p_telefono,  telefono)
-    WHERE documento = p_documento;
+
+    IF NOT actualizar_contacto(p_documento, p_nombres, p_apellidos, p_correo, p_telefono) THEN
+        RAISE EXCEPTION 'No se pudo editar la cuenta %.', p_documento;
+    END IF;
+
     RAISE NOTICE 'Cuenta editada: %', p_documento;
-    -- el COALESCE dvuelve el primer valor no nulo
 END;
 $$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: desactivar_personal                    Responsable: Jose
--- Regla de negocio: Da de baja una cuenta de personal sin borrarla; la cuenta
--- deja de poder iniciar sesión (datos_login devuelve activo = false).
--- Parámetros:
---   p_documento  varchar
--- Validaciones obligatorias:
---   1. La cuenta debe existir.
---   2. La cuenta debe estar activa (si ya está inactiva, RAISE EXCEPTION).
--- Resultado: usuario.activo = false. RAISE NOTICE confirmando.
+-- Da de baja una cuenta de personal sin borrarla (activo = false).
+-- Validaciones: la cuenta debe existir y estar activa.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE desactivar_personal(
     p_documento  varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. La cuenta debe existir.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
     -- 2. La cuenta debe estar activa.
-    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = true) THEN
+    IF NOT cuenta_activa(p_documento) THEN
         RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento;
     END IF;
 
-    -- Desactivar la cuenta
-    UPDATE usuario
-    SET activo = false
-    WHERE documento_usuario = p_documento;
+    IF NOT cambiar_estado_usuario(p_documento, false) THEN
+        RAISE EXCEPTION 'No se pudo desactivar la cuenta %.', p_documento;
+    END IF;
 
     RAISE NOTICE 'Cuenta desactivada: %', p_documento;
 END;
 $$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: activar_personal                       Responsable: Jose
--- Regla de negocio: Reactiva una cuenta de personal desactivada.
--- Parámetros:
---   p_documento  varchar
--- Validaciones obligatorias:
---   1. La cuenta debe existir.
---   2. La cuenta debe estar inactiva (si ya está activa, RAISE EXCEPTION).
--- Resultado: usuario.activo = true. RAISE NOTICE confirmando.
+-- Reactiva una cuenta de personal desactivada (activo = true).
+-- Validaciones: la cuenta debe existir y estar inactiva.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE activar_personal(
     p_documento  varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. La cuenta debe existir.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
     -- 2. La cuenta debe estar inactiva.
-    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = false) THEN
+    IF NOT cuenta_inactiva(p_documento) THEN
         RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento;
     END IF;
 
-    -- Activar la cuenta
-    UPDATE usuario
-    SET activo = true
-    WHERE documento_usuario = p_documento;
+    IF NOT cambiar_estado_usuario(p_documento, true) THEN
+        RAISE EXCEPTION 'No se pudo activar la cuenta %.', p_documento;
+    END IF;
 
     RAISE NOTICE 'Cuenta activada: %', p_documento;
 END;
@@ -510,21 +661,8 @@ $$;
 
 -- ----------------------------------------------------------------------------
 -- Procedimiento: crear_lector                           Responsable: Jose
--- Regla de negocio: Registra un lector nuevo con su cuenta de acceso:
--- inserta en cuenta y en usuario (tipo_usuario = 'Lector') en la misma
--- transacción.
--- Parámetros:
---   p_documento   varchar
---   p_nombres     varchar
---   p_apellidos   varchar
---   p_correo      varchar
---   p_telefono    varchar
---   p_contrasena  varchar  -- hash bcrypt generado por la API
--- Validaciones obligatorias (en orden):
---   1. No debe existir una cuenta con p_documento.
---   2. No debe existir una cuenta con p_correo.
--- Resultado: una fila en cuenta y una en usuario con tipo 'Lector' (fijo en
--- el código, no es parámetro) y activo = true. RAISE NOTICE con el documento.
+-- Registra un lector nuevo (tipo_usuario = 'Lector' fijo, activo = true).
+-- Validaciones: no debe existir cuenta con p_documento ni con p_correo.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE crear_lector(
     p_documento   varchar,
@@ -535,46 +673,33 @@ CREATE OR REPLACE PROCEDURE crear_lector(
     p_contrasena  varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. No debe existir una cuenta con p_documento.
-    IF EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento;
     END IF;
 
     -- 2. No debe existir una cuenta con p_correo.
-    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo) THEN
+    IF validacion_cuenta(NULL, p_correo) THEN
         RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo;
     END IF;
 
-    -- Insertar en la tabla cuenta
-    INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
-    VALUES (p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
+    PERFORM insertar_cuenta(p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
+    PERFORM insertar_usuario(p_documento, p_contrasena, 'Lector');
 
-    -- Insertar en la tabla usuario
-    INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario, activo)
-    VALUES (p_documento, p_contrasena, 'Lector', true);
-
-    RAISE NOTICE 'Lector creado: % , %', p_documento, p_nombres;
+    RAISE NOTICE 'Lector creado: %, %', p_documento, p_nombres;
 END;
 $$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: editar_lector                          Responsable: Jose
--- Regla de negocio: Modifica los datos de contacto de un lector.
--- No cambia documento, contraseña, tipo de usuario ni estado activo.
--- Parámetros:
---   p_documento  varchar
---   p_nombres    varchar
---   p_apellidos  varchar
---   p_correo     varchar
---   p_telefono   varchar
--- Validaciones obligatorias:
---   1. La cuenta debe existir.
---   2. p_correo no debe pertenecer a OTRA cuenta.
--- Resultado: UPDATE de cuenta (nombres, apellidos, correo, telefono).
--- RAISE NOTICE confirmando la edición.
+-- Modifica los datos de contacto de un lector.
+-- Validaciones: la cuenta debe existir; p_correo no debe ser de OTRA cuenta.
 -- ----------------------------------------------------------------------------
-CREATE PROCEDURE editar_lector(
+CREATE OR REPLACE PROCEDURE editar_lector(
     p_documento  varchar,
     p_nombres    varchar,
     p_apellidos  varchar,
@@ -582,106 +707,99 @@ CREATE PROCEDURE editar_lector(
     p_telefono   varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. La cuenta debe existir.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
     -- 2. p_correo no debe pertenecer a OTRA cuenta.
-    IF EXISTS (SELECT 1 FROM cuenta WHERE correo = p_correo AND documento <> p_documento) THEN
+    IF NOT validacion_documento_correo(p_documento, p_correo) THEN
         RAISE EXCEPTION 'El correo % ya está en uso por otra cuenta.', p_correo;
     END IF;
 
-    -- Actualizar la tabla cuenta
-    UPDATE cuenta
-    SET nombres   = COALESCE(p_nombres,   nombres),
-        apellidos = COALESCE(p_apellidos, apellidos),
-        correo    = COALESCE(p_correo,    correo),
-        telefono  = COALESCE(p_telefono,  telefono)
-    WHERE documento = p_documento;
-    RAISE NOTICE 'Lector actualizado: % , %', p_documento, p_nombres;
+    IF NOT actualizar_contacto(p_documento, p_nombres, p_apellidos, p_correo, p_telefono) THEN
+        RAISE EXCEPTION 'No se pudo editar el lector %.', p_documento;
+    END IF;
+
+    RAISE NOTICE 'Lector actualizado: %', p_documento;
 END;
 $$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: desactivar_lector                      Responsable: Jose
--- Regla de negocio: Da de baja a un lector sin borrar su historial. Un lector
--- inactivo no puede iniciar sesión ni recibir préstamos.
--- Parámetros:
---   p_documento  varchar
--- Validaciones obligatorias (en orden):
---   1. La cuenta debe existir.
---   2. Debe estar activa.
---   3. No debe tener préstamos abiertos (usar prestamos_abiertos(p_documento));
---      si tiene, RAISE EXCEPTION indicando cuántos (primero debe devolverlos).
--- Resultado: usuario.activo = false. RAISE NOTICE confirmando.
+-- Da de baja a un lector sin borrar su historial (activo = false).
+-- Validaciones: debe existir, estar activo y no tener préstamos abiertos.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE desactivar_lector(
     p_documento  varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
+DECLARE
+    v_abiertos bigint;
 BEGIN
     -- 1. La cuenta debe existir.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
     -- 2. Debe estar activa.
-    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = true) THEN
+    IF NOT cuenta_activa(p_documento) THEN
         RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento;
     END IF;
 
     -- 3. No debe tener préstamos abiertos.
-    IF prestamos_abiertos(p_documento) > 0 THEN
+    v_abiertos := prestamos_abiertos(p_documento);
+    IF v_abiertos > 0 THEN
         RAISE EXCEPTION 'La cuenta con documento % tiene % préstamos abiertos. Debe devolverlos primero.',
-            p_documento, prestamos_abiertos(p_documento);
+            p_documento, v_abiertos;
     END IF;
 
-    -- Desactivar la cuenta
-    UPDATE usuario
-    SET activo = false
-    WHERE documento_usuario = p_documento;
+    IF NOT cambiar_estado_usuario(p_documento, false) THEN
+        RAISE EXCEPTION 'No se pudo desactivar el lector %.', p_documento;
+    END IF;
 
     RAISE NOTICE 'Lector desactivado: %', p_documento;
 END;
 $$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: activar_lector                         Responsable: Jose
--- Regla de negocio: Reactiva a un lector desactivado.
--- Parámetros:
---   p_documento  varchar
--- Validaciones obligatorias:
---   1. La cuenta debe existir.
---   2. Debe estar inactiva.
--- Resultado: usuario.activo = true. RAISE NOTICE confirmando.
+-- Reactiva a un lector desactivado (activo = true).
+-- Validaciones: debe existir y estar inactivo.
 -- ----------------------------------------------------------------------------
-
 CREATE OR REPLACE PROCEDURE activar_lector(
     p_documento  varchar
 )
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     -- 1. La cuenta debe existir.
-    IF NOT EXISTS (SELECT 1 FROM cuenta WHERE documento = p_documento) THEN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
     -- 2. Debe estar inactiva.
-    IF NOT EXISTS (SELECT 1 FROM usuario WHERE documento_usuario = p_documento AND activo = false) THEN
+    IF NOT cuenta_inactiva(p_documento) THEN
         RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento;
     END IF;
 
-    -- Activar la cuenta
-    UPDATE usuario
-    SET activo = true
-    WHERE documento_usuario = p_documento;
+    IF NOT cambiar_estado_usuario(p_documento, true) THEN
+        RAISE EXCEPTION 'No se pudo activar el lector %.', p_documento;
+    END IF;
 
     RAISE NOTICE 'Lector activado: %', p_documento;
 END;
 $$;
+
 -- ============================================================================
 -- SECCIÓN 6: CONSULTAS PROTEGIDAS (HITO 5)              Responsable: Miguel
 -- Funciones de solo consulta: LANGUAGE sql STABLE SECURITY DEFINER.
