@@ -848,20 +848,22 @@ $$;
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- Función: refrescar_reporte                            Responsable: Carlos
--- Rol que la ejecuta: biblioteca_auditor.
--- Regla de negocio: Actualiza las vistas materializadas top_prestados y
--- top_lectores (se mantienen materializadas por rendimiento). Solo el dueño
--- puede hacer REFRESH, por eso es SECURITY DEFINER. La API la llama antes de
--- mostrar los reportes.
--- Parámetros: ninguno.
--- Retorna: void.
--- Reglas:
---   - Excepción a la convención 4: LANGUAGE plpgsql y VOLATILE (un REFRESH
---     modifica datos, no puede ser STABLE).
---   - Refrescar top_prestados y top_lectores. No toca morosos ni
---     notificacion_mora (son vistas normales).
---   - RAISE NOTICE indicando que los reportes se refrescaron.
---   - Recordatorio: datos-prueba.sql debe terminar con REFRESH MATERIALIZED
---     VIEW de ambas, porque se crean antes de cargar los datos.
+-- Función: refrescar_reporte
+-- Regla: refresca las vistas materializadas top_prestados y top_lectores.
+-- Excepción a la convención 4: LANGUAGE plpgsql y VOLATILE (REFRESH modifica
+-- datos). SECURITY DEFINER porque solo el dueño puede hacer REFRESH; incluye
+-- pg_temp en search_path para evitar suplantación con objetos temporales.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION refrescar_reporte()
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    REFRESH MATERIALIZED VIEW top_prestados;
+    REFRESH MATERIALIZED VIEW top_lectores;
+    RAISE NOTICE 'Reportes refrescados: top_prestados y top_lectores';
+END;
+$$;

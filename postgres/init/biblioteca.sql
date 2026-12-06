@@ -105,44 +105,56 @@ ORDER BY apellidos, nombres;
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- Vista: catalogo                                       Responsable: Carlos
--- Rol que la lee: biblioteca_lector y biblioteca_bibliotecario.
--- Propósito: catálogo público de libros con su disponibilidad, para que el
--- lector lo consulte sin tener acceso a la tabla libro.
--- Debe retornar una fila por libro con las columnas:
---   isbn, titulo, autor, categoria, anio_publicacion, ejemplares_disponibles.
--- Reglas:
---   - Tomar ejemplares_disponibles de libro (lo mantiene el trigger
---     actualizar_disponibles; no recalcular).
---   - Ordenar por titulo.
---   - No incluir datos de préstamos ni de lectores.
+-- Vista: catalogo
+-- Regla: catalogo publico de libros. ejemplares_disponibles se toma de libro
+-- tal cual (lo mantiene el trigger actualizar_disponibles); no se recalcula ni
+-- se exponen datos de prestamos o lectores
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW catalogo AS
+SELECT isbn, titulo, autor, categoria, anio_publicacion, ejemplares_disponibles
+FROM   libro
+ORDER BY titulo;
 
 -- ----------------------------------------------------------------------------
--- Vista: morosos                                        Responsable: Carlos
--- Rol que la lee: biblioteca_auditor.
--- Propósito: reporte "lista de usuarios morosos" (sección 3.1): usuarios con al
--- menos un préstamo vencido y no devuelto.
--- Debe retornar una fila por usuario moroso con las columnas:
---   documento, nombres, apellidos, correo,
---   prestamos_en_mora  (cantidad de préstamos vencidos y abiertos),
---   max_dias_mora      (días de mora del préstamo más atrasado:
---                       CURRENT_DATE - fecha_limite mínima).
--- Reglas:
---   - Usar la misma condición de mora de la convención 4.
---   - Ordenar por max_dias_mora DESC, luego apellidos, nombres.
+-- Vista: morosos
+-- Regla: una fila por usuario con al menos un préstamo abierto vencido
+-- (fecha_devolucion IS NULL y fecha_limite < CURRENT_DATE). Si la fecha limite
+-- es HOY, todavía no hay mora.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW morosos AS
+SELECT c.documento,
+       c.nombres,
+       c.apellidos,
+       c.correo,
+       count(*)                           AS prestamos_en_mora,
+       max(CURRENT_DATE - p.fecha_limite) AS max_dias_mora
+FROM   cuenta c
+JOIN   prestamo p ON p.documento_usuario = c.documento
+WHERE  p.fecha_devolucion IS NULL
+  AND  p.fecha_limite < CURRENT_DATE
+GROUP BY c.documento, c.nombres, c.apellidos, c.correo
+ORDER BY max_dias_mora DESC, c.apellidos, c.nombres;
 
 -- ----------------------------------------------------------------------------
--- Vista: notificacion_mora                              Responsable: Carlos
--- Rol que la lee: biblioteca_auditor.
--- Propósito: reporte "notificación de préstamos en mora" (sección 3.1). La GUI
--- muestra esta lista con el botón "Enviar notificación" (sin acción real).
--- Debe retornar una fila POR PRÉSTAMO en mora con las columnas:
---   id_prestamo, documento, nombres, apellidos, correo, telefono,
---   isbn, titulo, numero_ejemplar, fecha_limite,
---   dias_mora (CURRENT_DATE - fecha_limite).
--- Reglas:
---   - Misma condición de mora de la convención 4.
---   - Ordenar por dias_mora DESC.
+-- Vista: notificacion_mora
+-- Regla: una fila por préstamo en mora (misma condición de la vista morosos),
+-- con los días de atraso. No expone usuario.contrasena.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW notificacion_mora AS
+SELECT p.id_prestamo,
+       c.documento,
+       c.nombres,
+       c.apellidos,
+       c.correo,
+       c.telefono,
+       l.isbn,
+       l.titulo,
+       p.numero_ejemplar,
+       p.fecha_limite,
+       (CURRENT_DATE - p.fecha_limite) AS dias_mora
+FROM   prestamo p
+JOIN   cuenta c ON c.documento = p.documento_usuario
+JOIN   libro  l ON l.isbn = p.isbn_libro
+WHERE  p.fecha_devolucion IS NULL
+  AND  p.fecha_limite < CURRENT_DATE
+ORDER BY dias_mora DESC;
