@@ -1,0 +1,63 @@
+# Solicitudes de ejemplo para la API del proyecto Biblioteca.
+# Ejecutar después de iniciar PostgreSQL y Node. Se necesita una cuenta
+# activa en Biblioteca.usuario. Las cuentas semilla usan biblioteca2026.
+
+@api = http://localhost:3000
+@isbn = 9786666666666
+@contrasena = biblioteca2026
+
+### Login lector
+# @name lector
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "juan@test.com", "contrasena": "{{contrasena}}"}
+
+### Login bibliotecario
+# @name bibliotecario
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "bibliotecario@test.com", "contrasena": "{{contrasena}}"}
+
+### Login administrador
+# @name administrador
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "administrador@test.com", "contrasena": "{{contrasena}}"}
+
+### Login auditor
+# @name auditor
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "auditor@test.com", "contrasena": "{{contrasena}}"}
+
+### Catálogo
+GET {{api}}/libros?q=borges
+Authorization: Bearer {{lector.response.body.token}}
+
+### Consultar un libro activo por ISBN
+GET {{api}}/libros/{{isbn}}
+Authorization: Bearer {{lector.response.body.token}}
+
+### Historial del lector autenticado
+GET {{api}}/prestamos/mis
+Authorization: Bearer {{lector.response.body.token}}
+
+### Registrar un préstamo (la base elige un ejemplar disponible)
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000003", "isbn": "{{isbn}}"}
+
+### Registrar una devolución
+# Reemplazar 1 por el id_prestamo abierto que se desea devolver.
+POST {{api}}/prestamos/1/devolucion
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### Cerrar sesión
+POST {{api}}/logout
+Authorization: Bearer {{bibliotecario.response.body.token}}
