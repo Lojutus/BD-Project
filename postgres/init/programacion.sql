@@ -962,6 +962,29 @@ $$;
 --   - Ordenar por fecha_inicio DESC.
 --   - Si el documento no existe o no tiene préstamos, retorna 0 filas (sin error).
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION historial_lector(documento varchar) 
+RETURNS TABLE (
+    documento_usuario varchar, numero_ejemplar smallint, fecha_inicio date, fecha_limite date, fecha_devolucion date, estado varchar
+)
+LANGUAGE plpgsql 
+STABLE 
+AS $$
+BEGIN
+    RETURN QUERY
+    SELECT  p.documento_usuario,
+            p.numero_ejemplar,
+            p.fecha_inicio,
+            p.fecha_limite,
+            p.fecha_devolucion,
+			case
+				when p.fecha_limite < CURRENT_DATE then 'En mora'
+                when p.fecha_devolucion is not null then 'Devuelto'
+                else 'activo' 
+			end::varchar as estado
+    FROM prestamo p 
+	WHERE p.documento_usuario = documento;
+END; $$;
+
 
 -- ----------------------------------------------------------------------------
 -- Función: datos_login                                  Responsable: Miguel
@@ -980,6 +1003,14 @@ $$;
 --     si no hay fila como si activo = false o el hash no coincide.
 -- ----------------------------------------------------------------------------
 
+CREATE OR REPLACE FUNCTION datos_login(documento varchar) RETURNS TABLE (constrasena varchar, tipo_usuario varchar, activo boolean)
+LANGUAGE plpgsql STABLE AS $$
+BEGIN
+	RETURN QUERY
+    SELECT u.contrasena, u.tipo_usuario, u.activo 
+	FROM usuario u
+    WHERE u.documento_usuario = documento;
+END; $$;
 
 -- ============================================================================
 -- SECCIÓN 7: MANTENIMIENTO DE REPORTES (HITO 5)         Responsable: Carlos
