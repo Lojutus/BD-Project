@@ -16,7 +16,8 @@ CREATE TABLE libro (
     autor                   varchar(120)  NOT NULL CHECK (autor <> ''),
     categoria               varchar(40)   NOT NULL CHECK (categoria <> ''),
     anio_publicacion        smallint      NOT NULL CHECK (anio_publicacion BETWEEN 1000 AND 2100),
-    ejemplares_disponibles  smallint      NOT NULL DEFAULT 0 CHECK (ejemplares_disponibles >= 0)
+    ejemplares_disponibles  smallint      NOT NULL DEFAULT 0 CHECK (ejemplares_disponibles >= 0),
+    activo                  boolean       NOT NULL DEFAULT true
 );
 
 CREATE TABLE ejemplar(
@@ -87,32 +88,16 @@ FROM leidos
 WHERE libros_leidos = (SELECT max(libros_leidos) FROM leidos)
 ORDER BY apellidos, nombres;
 
-
--- ============================================================================
--- VISTAS DEL HITO 5 (ROLES Y PERMISOS)                  Responsable: Carlos
--- ============================================================================
---
--- CONVENCIONES PARA ESTA SECCIÓN:
---   1. Vistas NORMALES (CREATE OR REPLACE VIEW), no materializadas: morosos y
---      notificacion_mora dependen de CURRENT_DATE y deben estar siempre al día.
---      Una vista materializada guardaría el resultado del día en que se refrescó
---      y además quedaría vacía porque se crea antes de cargar datos-prueba.sql.
---   2. Las vistas no exponen nunca usuario.contrasena.
---   3. Los permisos (GRANT SELECT) NO van aquí: van en roles.sql, que se
---      ejecuta después de biblioteca.sql y programacion.sql.
---   4. La mora se define igual que en en_mora(): fecha_devolucion IS NULL y
---      fecha_limite < CURRENT_DATE (si la fecha límite es HOY, aún no hay mora).
--- ============================================================================
-
 -- ----------------------------------------------------------------------------
 -- Vista: catalogo
--- Regla: catalogo publico de libros. ejemplares_disponibles se toma de libro
+-- Regla: catálogo de libros activos. ejemplares_disponibles se toma de libro
 -- tal cual (lo mantiene el trigger actualizar_disponibles); no se recalcula ni
 -- se exponen datos de prestamos o lectores
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW catalogo AS
 SELECT isbn, titulo, autor, categoria, anio_publicacion, ejemplares_disponibles
 FROM   libro
+WHERE  activo
 ORDER BY titulo;
 
 -- ----------------------------------------------------------------------------

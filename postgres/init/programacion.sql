@@ -42,12 +42,9 @@
 --      procedimiento borra filas.
 --  11. Contraseñas: los procedimientos reciben p_contrasena YA hasheada con
 --      bcrypt por la API. La base nunca recibe ni guarda texto plano.
---  12. Sin validación de tipo de usuario: las rutinas NO validan tipo_usuario
---      ni distinguen quién las llama. Los permisos se otorgan después, en
---      roles.sql, que se ejecuta una vez corridos programacion.sql y
---      biblioteca.sql (EXECUTE solo para el rol que corresponde).
---      Única excepción: crear_lector inserta tipo_usuario = 'Lector' como
---      valor fijo (la columna es NOT NULL), no como validación.
+--   12. Las rutinas administrativas crean y modifican cuentas de personal
+--       (bibliotecarios y auditores); crear_lector fija tipo_usuario = 'Lector'.
+--       Los permisos EXECUTE se otorgan después, en roles.sql.
 --  13. Validar existencia antes de actuar y usar IF NOT FOUND tras UPDATE,
 --      igual que registrar_devolucion.
 --  14. Los GRANT/REVOKE NO van en este archivo: van en roles.sql, que se
@@ -136,6 +133,36 @@ STABLE
 SET search_path = Biblioteca, pg_temp
 AS $$
     SELECT EXISTS (SELECT 1 FROM libro WHERE isbn = p_isbn);
+$$;
+
+-- Retorna true si la cuenta corresponde a personal de biblioteca.
+CREATE OR REPLACE FUNCTION es_personal(p_documento varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM usuario
+        WHERE documento_usuario = p_documento
+          AND tipo_usuario IN ('Bibliotecario', 'Auditor')
+    );
+$$;
+
+-- Retorna true si el libro existe y está activo.
+CREATE OR REPLACE FUNCTION libro_activo(p_isbn varchar)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM libro
+        WHERE isbn = p_isbn
+          AND activo
+    );
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -333,6 +360,26 @@ BEGIN
 END;
 $$;
 
+-- Cambia el estado activo de un libro. Retorna true si actualizó una fila.
+CREATE OR REPLACE FUNCTION cambiar_estado_libro(
+    p_isbn   varchar,
+    p_activo boolean
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE libro
+    SET activo = p_activo
+    WHERE isbn = p_isbn
+      AND activo <> p_activo;
+
+    RETURN FOUND;
+END;
+$$;
+
 -- ============================================================================
 -- SECCIÓN 2: PROCEDIMIENTOS
 -- ============================================================================
@@ -343,8 +390,9 @@ $$;
 -- Validaciones obligatorias (en orden, con RAISE EXCEPTION claro):
 --   1. La cuenta p_documento debe existir en la tabla cuenta.
 --   2. El libro p_isbn debe existir en la tabla libro.
---   3. La cuenta no debe estar en mora (usar en_mora(p_documento)).
---   4. Debe existir un ejemplar libre (usar ejemplar_disponible(p_isbn)).
+--   3. El libro debe estar activo.
+--   4. La cuenta no debe estar en mora (usar en_mora(p_documento)).
+--   5. Debe existir un ejemplar libre (usar ejemplar_disponible(p_isbn)).
 -- Si pasa todo, inserta en prestamo y muestra un RAISE NOTICE con
 -- id_prestamo, p_isbn y v_ejemplar.
 -- ----------------------------------------------------------------------------
@@ -370,23 +418,28 @@ BEGIN
         RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
     END IF;
 
-    -- 3. La cuenta no debe estar en mora.
+    -- 3. El libro debe estar activo.
+    IF NOT libro_activo(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % está desactivado.', p_isbn;
+    END IF;
+
+    -- 4. La cuenta no debe estar en mora.
     IF en_mora(p_documento) THEN
         RAISE EXCEPTION 'La cuenta con documento % está en mora.', p_documento;
     END IF;
 
-    -- 4. Debe existir un ejemplar libre.
+    -- 5. Debe existir un ejemplar libre.
     v_ejemplar := ejemplar_disponible(p_isbn);
     IF v_ejemplar IS NULL THEN
         RAISE EXCEPTION 'No hay ejemplares disponibles para el libro con ISBN %.', p_isbn;
     END IF;
 
-    -- 5. La cuenta no debe estar inactiva.
+    -- 6. La cuenta no debe estar inactiva.
     IF cuenta_inactiva(p_documento) THEN
         RAISE EXCEPTION 'La cuenta con documento % está inactiva.', p_documento;
     END IF;
 
-    -- 6. Insertar el préstamo.
+    -- 7. Insertar el préstamo.
     v_id_prestamo := insertar_prestamo(p_documento, p_isbn, v_ejemplar);
 
     RAISE NOTICE 'Préstamo registrado: id_prestamo = %, isbn = %, ejemplar = %',
@@ -437,8 +490,8 @@ $$;
 -- Regla de negocio: Protege la tabla prestamo ante cualquier INSERT (venga del
 -- procedimiento o de un INSERT directo):
 --   1. Completa fecha_inicio y fecha_limite si vienen NULL.
---   2. Si el préstamo es abierto (fecha_devolucion IS NULL), bloquea cuentas
---      en mora. Los registros históricos ya cerrados se permiten.
+--   2. Si el préstamo es abierto, bloquea cuentas en mora y libros
+--      desactivados. Los registros históricos ya cerrados se permiten.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION validar_prestamo()
 RETURNS trigger
@@ -451,6 +504,10 @@ BEGIN
 
     IF NEW.fecha_devolucion IS NULL AND en_mora(NEW.documento_usuario) THEN
         RAISE EXCEPTION 'La cuenta con documento % está en mora.', NEW.documento_usuario;
+    END IF;
+
+    IF NEW.fecha_devolucion IS NULL AND NOT libro_activo(NEW.isbn_libro) THEN
+        RAISE EXCEPTION 'El libro con ISBN % está desactivado.', NEW.isbn_libro;
     END IF;
 
     RETURN NEW;
@@ -513,14 +570,14 @@ EXECUTE FUNCTION actualizar_disponibles();
 -- ============================================================================
 -- SECCIÓN 4: GESTIÓN DE CUENTAS DE PERSONAL (HITO 5)    Responsable: Jose
 -- Rol que las ejecuta: biblioteca_administrador (el EXECUTE se otorga en
--- roles.sql). Las rutinas no validan el tipo de usuario.
+-- roles.sql). Administra cuentas de bibliotecario y auditor.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
 -- Procedimiento: crear_personal                         Responsable: Jose
 -- Crea una cuenta de personal (bibliotecario o auditor): inserta en cuenta y
 -- en usuario en la misma transacción.
--- Validaciones: no debe existir cuenta con p_documento ni con p_correo.
+-- Validaciones: tipo de personal permitido; no debe existir documento ni correo.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE crear_personal(
     p_documento     varchar,
@@ -536,6 +593,10 @@ SECURITY DEFINER
 SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
+    IF p_tipo_usuario IS NULL OR p_tipo_usuario NOT IN ('Bibliotecario', 'Auditor') THEN
+        RAISE EXCEPTION 'Solo se pueden crear cuentas de bibliotecario o auditor.';
+    END IF;
+
     -- 1. No debe existir una cuenta con p_documento.
     IF validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento;
@@ -557,7 +618,8 @@ $$;
 -- Procedimiento: editar_personal                        Responsable: Jose
 -- Modifica los datos de contacto de una cuenta de personal (no cambia
 -- documento, contraseña, tipo ni estado).
--- Validaciones: la cuenta debe existir; p_correo no debe ser de OTRA cuenta.
+-- Validaciones: la cuenta debe existir y ser bibliotecario; p_correo no debe
+-- pertenecer a OTRA cuenta.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE editar_personal(
     p_documento  varchar,
@@ -576,6 +638,10 @@ BEGIN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
     END IF;
 
+    IF NOT es_personal(p_documento) THEN
+        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento;
+    END IF;
+
     -- 2. p_correo no debe pertenecer a OTRA cuenta.
     IF NOT validacion_documento_correo(p_documento, p_correo) THEN
         RAISE EXCEPTION 'El correo % ya pertenece a otra cuenta.', p_correo;
@@ -592,7 +658,7 @@ $$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: desactivar_personal                    Responsable: Jose
 -- Da de baja una cuenta de personal sin borrarla (activo = false).
--- Validaciones: la cuenta debe existir y estar activa.
+-- Validaciones: la cuenta debe existir, ser personal y estar activa.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE desactivar_personal(
     p_documento  varchar
@@ -605,6 +671,10 @@ BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
+
+    IF NOT es_personal(p_documento) THEN
+        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento;
     END IF;
 
     -- 2. La cuenta debe estar activa.
@@ -623,7 +693,7 @@ $$;
 -- ----------------------------------------------------------------------------
 -- Procedimiento: activar_personal                       Responsable: Jose
 -- Reactiva una cuenta de personal desactivada (activo = true).
--- Validaciones: la cuenta debe existir y estar inactiva.
+-- Validaciones: la cuenta debe existir, ser personal y estar inactiva.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE activar_personal(
     p_documento  varchar
@@ -636,6 +706,10 @@ BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
         RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+    END IF;
+
+    IF NOT es_personal(p_documento) THEN
+        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento;
     END IF;
 
     -- 2. La cuenta debe estar inactiva.
@@ -797,6 +871,70 @@ BEGIN
     END IF;
 
     RAISE NOTICE 'Lector activado: %', p_documento;
+END;
+$$;
+
+-- ============================================================================
+-- SECCIÓN 5.1: ACTIVACIÓN E INACTIVACIÓN DE LIBROS (HITO 5) Responsable: Jose
+-- Rol que las ejecuta: biblioteca_bibliotecario (EXECUTE en roles.sql).
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: desactivar_libro
+-- Desactiva un libro sin eliminarlo. Los libros desactivados no aparecen en el
+-- catálogo y no pueden recibir préstamos nuevos.
+-- Validaciones: el libro debe existir y estar activo.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE desactivar_libro(
+    p_isbn varchar
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    IF NOT existe_libro(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+    END IF;
+
+    IF NOT libro_activo(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % ya está desactivado.', p_isbn;
+    END IF;
+
+    IF NOT cambiar_estado_libro(p_isbn, false) THEN
+        RAISE EXCEPTION 'No se pudo desactivar el libro con ISBN %.', p_isbn;
+    END IF;
+
+    RAISE NOTICE 'Libro desactivado: %', p_isbn;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: activar_libro
+-- Reactiva un libro previamente desactivado.
+-- Validaciones: el libro debe existir y estar desactivado.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE activar_libro(
+    p_isbn varchar
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    IF NOT existe_libro(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+    END IF;
+
+    IF libro_activo(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % ya está activo.', p_isbn;
+    END IF;
+
+    IF NOT cambiar_estado_libro(p_isbn, true) THEN
+        RAISE EXCEPTION 'No se pudo activar el libro con ISBN %.', p_isbn;
+    END IF;
+
+    RAISE NOTICE 'Libro activado: %', p_isbn;
 END;
 $$;
 

@@ -42,3 +42,9 @@ docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_libros=
 docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_lectores=/scripts/datos/mis_datos.csv -f /scripts/carga-lectores.sql    
 ```
 
+Para verificar los privilegios de los cuatro roles después de la inicialización:
+
+```bash
+docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/pruebas-permisos.sql
+```
+

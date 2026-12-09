@@ -4,13 +4,12 @@ Scripts SQL (o `.sh`) que Postgres ejecuta **una sola vez**, en orden
 alfabético, **solo si `postgres/data/` está vacía** (es decir, la primera vez
 que se crea la base, o después de borrarla para empezar de cero).
 
-Convención de nombres: prefijo numérico de dos dígitos para controlar el
-orden.
+En esta copia, el orden alfabético es `biblioteca.sql`, `datos-prueba.sql`,
+`programacion.sql` y `roles.sql`. El último crea los roles de perfil y concede
+los permisos mínimos; requiere que el esquema y sus rutinas ya existan.
+Los perfiles son roles `NOLOGIN`; la API debe conectarse con cuentas dedicadas
+y asumir el rol de perfil correspondiente.
 
-```
-01_esquema.sql   -- CREATE TABLE, constraints, etc.
-02_datos.sql     -- INSERT de datos semilla
-```
 
 # Funciones definidas
 

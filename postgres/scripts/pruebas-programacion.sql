@@ -126,6 +126,46 @@ FROM   libro WHERE isbn = '9781111111111';                                    --
 CALL registrar_prestamo('1000000001', '9781111111111');                       -- ERROR: sin ejemplares
 ROLLBACK;
 
+-- 2.8 Activación e inactivación de libros
+-- 2.8.1 [DEBE FALLAR] Desactivar un libro inexistente.
+BEGIN;
+CALL desactivar_libro('9780000000000');                                       -- ERROR: no existe
+ROLLBACK;
+
+-- 2.8.2 [DEBE FALLAR] Activar un libro inexistente.
+BEGIN;
+CALL activar_libro('9780000000000');                                          -- ERROR: no existe
+ROLLBACK;
+
+-- 2.8.3 [DEBE FALLAR] No se puede desactivar dos veces el mismo libro.
+BEGIN;
+CALL desactivar_libro('9781111111111');
+CALL desactivar_libro('9781111111111');                                       -- ERROR: ya desactivado
+ROLLBACK;
+
+-- 2.8.4 [DEBE FALLAR] No se puede activar dos veces el mismo libro.
+BEGIN;
+CALL activar_libro('9781111111111');                                          -- ERROR: ya activo
+ROLLBACK;
+
+-- 2.8.5 [DEBE FALLAR] Un libro desactivado se oculta del catálogo y no admite
+-- préstamos nuevos.
+BEGIN;
+CALL desactivar_libro('9781111111111');                                       -- NOTICE: OK
+SELECT activo FROM libro WHERE isbn = '9781111111111';                        -- f
+SELECT count(*) FROM catalogo WHERE isbn = '9781111111111';                   -- 0
+CALL registrar_prestamo('1000000007', '9781111111111');                       -- ERROR: desactivado
+ROLLBACK;
+
+-- 2.8.6 [DEBE PASAR] Reactivar el libro permite volver a consultarlo y prestarlo.
+BEGIN;
+CALL desactivar_libro('9781111111111');                                       -- NOTICE: OK
+CALL activar_libro('9781111111111');                                          -- NOTICE: OK
+SELECT activo FROM libro WHERE isbn = '9781111111111';                        -- t
+SELECT count(*) FROM catalogo WHERE isbn = '9781111111111';                   -- 1
+CALL registrar_prestamo('1000000007', '9781111111111');                       -- NOTICE: OK
+ROLLBACK;
+
 
 -- ============================================================================
 -- 3. PRUEBAS DEL PROCEDIMIENTO registrar_devolucion
@@ -211,6 +251,14 @@ BEGIN;
 INSERT INTO prestamo (numero_ejemplar, isbn_libro, documento_usuario)
 VALUES (1, '9784444444444', '1000000007')
 RETURNING id_prestamo, fecha_inicio, fecha_limite, (fecha_limite - fecha_inicio) AS dias_plazo;
+ROLLBACK;
+
+-- 4.5 [DEBE FALLAR] El trigger bloquea también el INSERT directo de préstamos
+-- para libros desactivados.
+BEGIN;
+CALL desactivar_libro('9781111111111');
+INSERT INTO prestamo (numero_ejemplar, isbn_libro, documento_usuario)
+VALUES (1, '9781111111111', '1000000007');                                    -- ERROR: desactivado
 ROLLBACK;
 
 
@@ -330,12 +378,9 @@ BEGIN;
 CALL crear_personal('2000000001', 'Laura', 'Rojas', 'juan@test.com', '3101111111', '$2b$10$hashdeprueba', 'Bibliotecario');
 ROLLBACK;
 
--- 6.3 [DEBE FALLAR] Tipo de usuario inválido (Responsable: Jose)
--- Descripción: la rutina no valida el tipo; lo rechaza el CHECK de la columna
--- usuario.tipo_usuario, y toda la llamada se revierte.
--- Resultado esperado: ERROR "violates check constraint" sobre tipo_usuario.
+-- 6.3 [DEBE FALLAR] No se permite crear perfiles que no sean personal.
 BEGIN;
-CALL crear_personal('2000000001', 'Laura', 'Rojas', 'laura@test.com', '3101111111', '$2b$10$hashdeprueba', 'Pirata');
+CALL crear_personal('2000000001', 'Laura', 'Rojas', 'laura@test.com', '3101111111', '$2b$10$hashdeprueba', 'Administrador');
 ROLLBACK;
 
 -- 6.4 [DEBE FALLAR] Formato de documento inválido (Responsable: Jose)
@@ -359,9 +404,7 @@ WHERE  c.documento = '2000000001';
 ROLLBACK;
 
 -- 6.6 [DEBE PASAR] Crear un Auditor (Responsable: Jose)
--- Resultado esperado:
---   - CALL: NOTICE con el documento y el tipo de usuario creado.
---   - 1 fila: 2000000002 | Mario | Pardo | Auditor | activo = t.
+-- Resultado esperado: cuenta creada con tipo Auditor y activa.
 BEGIN;
 CALL crear_personal('2000000002', 'Mario', 'Pardo', 'mario@test.com', '3102222222', '$2b$10$hashdeprueba', 'Auditor');
 SELECT c.documento, c.nombres, c.apellidos, u.tipo_usuario, u.activo
@@ -414,6 +457,13 @@ CALL crear_personal('2000000001', 'Laura', 'Rojas', 'laura@test.com', '310111111
 CALL editar_personal('2000000001', 'Laura', 'Rojas', 'laura@test.com', '3108888888');
 SELECT documento, correo, telefono FROM cuenta WHERE documento = '2000000001';
 -- 2000000001 | laura@test.com | 3108888888
+ROLLBACK;
+
+-- 7.5 [DEBE FALLAR] El administrador no puede editar datos de un lector.
+BEGIN;
+INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario)
+VALUES ('1000000001', '$2b$10$hashlector', 'Lector');
+CALL editar_personal('1000000001', 'Juan', 'Perez', 'juan.nuevo@test.com', '3001111111');
 ROLLBACK;
 
 
@@ -774,7 +824,7 @@ ROLLBACK;
 
 -- 13.6 [DEBE PASAR] Cuenta creada con crear_personal (Responsable: Miguel)
 -- Descripción: el hash guardado es el mismo que recibió el procedimiento.
--- Resultado esperado (1 fila): $2b$10$hashdeprueba | Auditor | t
+-- Resultado esperado (1 fila): $2b$10$hashdeprueba | Auditor | t.
 BEGIN;
 CALL crear_personal('2000000002', 'Mario', 'Pardo', 'mario@test.com', '3102222222', '$2b$10$hashdeprueba', 'Auditor');
 SELECT * FROM datos_login('2000000002');
@@ -938,14 +988,17 @@ ROLLBACK;
 -- ============================================================================
 -- Descripción: lista las rutinas del esquema con prosecdef (SECURITY DEFINER)
 -- y si su search_path incluye pg_temp.
--- Resultado esperado (18 filas):
---   - prosecdef = t y pg_temp_en_search_path = t en: activar_lector,
---     activar_personal, actualizar_disponibles, crear_lector, crear_personal,
---     datos_login, desactivar_lector, desactivar_personal, editar_lector,
---     editar_personal, historial_lector, refrescar_reporte,
---     registrar_devolucion, registrar_prestamo.
---   - prosecdef = f y pg_temp_en_search_path = f en: ejemplar_disponible,
---     en_mora, prestamos_abiertos, validar_prestamo (rutinas internas).
+-- Resultado esperado (32 filas; pg_temp_en_search_path = t en todas):
+--   - prosecdef = t: activar_libro, activar_lector, activar_personal,
+--     actualizar_disponibles, crear_lector, crear_personal, desactivar_libro,
+--     desactivar_lector, desactivar_personal, editar_lector, editar_personal,
+--     refrescar_reporte, registrar_devolucion, registrar_prestamo.
+--   - prosecdef = f: actualizar_contacto, cambiar_estado_libro,
+--     cambiar_estado_usuario, cerrar_prestamo, cuenta_activa, cuenta_inactiva,
+--     en_mora, es_personal, ejemplar_disponible, existe_libro,
+--     insertar_cuenta, insertar_prestamo, insertar_usuario, libro_activo,
+--     prestamos_abiertos, validacion_cuenta, validacion_documento_correo,
+--     validar_prestamo.
 SELECT proname,
        prosecdef,
        COALESCE(proconfig::text LIKE '%pg_temp%', false) AS pg_temp_en_search_path
