@@ -1,85 +1,157 @@
 -- ============================================================================
 -- ROLES Y PRIVILEGIOS DEL SISTEMA DE BIBLIOTECA
--- Ejecutar después de biblioteca.sql y programacion.sql.
+-- Requiere haber corrido antes biblioteca.sql y programacion.sql.
+--
+-- Uso (desde entorno-docker/, con este archivo copiado en postgres/scripts/):
+--   docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
+--
+-- Crea cinco roles con LOGIN, uno por perfil de la aplicación más uno para
+-- el login, y les da exactamente lo que cada perfil necesita.
+--
+-- Contraseñas de los roles (solo para el curso; en un servidor real serían
+-- largas, distintas y no estarían en un archivo del repositorio):
+--   biblioteca_lector / lector2026
+--   biblioteca_bibliotecario / bibliotecario2026
+--   biblioteca_administrador / admin2026
+--   biblioteca_auditor / auditor2026
+--   biblioteca_autenticador / login2026
 -- ============================================================================
 
+\set ON_ERROR_STOP on
+
+-- 1. Borrar los roles si ya existen. Un rol con permisos no se deja borrar:
+--    DROP OWNED BY le quita primero todo lo que tenga en esta base.
 DO $$
 DECLARE
-    v_role text;
+    r text;
 BEGIN
-    FOREACH v_role IN ARRAY ARRAY[
-        'biblioteca_lector',
-        'biblioteca_bibliotecario',
-        'biblioteca_administrador',
-        'biblioteca_auditor'
-    ]
+    FOREACH r IN ARRAY ARRAY['biblioteca_lector', 'biblioteca_bibliotecario',
+                             'biblioteca_administrador', 'biblioteca_auditor',
+                             'biblioteca_autenticador']
     LOOP
-        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = v_role) THEN
-            EXECUTE format('CREATE ROLE %I NOLOGIN', v_role);
-        ELSE
-            EXECUTE format('ALTER ROLE %I NOLOGIN', v_role);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+            EXECUTE format('DROP OWNED BY %I', r);
+            EXECUTE format('DROP ROLE %I', r);
         END IF;
     END LOOP;
 END;
 $$;
 
-SET search_path TO Biblioteca;
+-- 2. Los roles. Un rol con LOGIN es lo que en otros motores se llama "usuario".
+CREATE ROLE biblioteca_lector        LOGIN PASSWORD 'lector2026';
+CREATE ROLE biblioteca_bibliotecario LOGIN PASSWORD 'bibliotecario2026';
+CREATE ROLE biblioteca_administrador LOGIN PASSWORD 'admin2026';
+CREATE ROLE biblioteca_auditor       LOGIN PASSWORD 'auditor2026';
+CREATE ROLE biblioteca_autenticador  LOGIN PASSWORD 'login2026';
 
-REVOKE ALL ON SCHEMA Biblioteca
-    FROM PUBLIC, biblioteca_lector, biblioteca_bibliotecario,
-         biblioteca_administrador, biblioteca_auditor;
+-- 3. Entrar al esquema. Sin USAGE, ningún GRANT sobre sus tablas o vistas sirve.
 GRANT USAGE ON SCHEMA Biblioteca
     TO biblioteca_lector, biblioteca_bibliotecario,
-       biblioteca_administrador, biblioteca_auditor;
+       biblioteca_administrador, biblioteca_auditor, biblioteca_autenticador;
 
-REVOKE ALL ON ALL TABLES IN SCHEMA Biblioteca
-    FROM PUBLIC, biblioteca_lector, biblioteca_bibliotecario,
-         biblioteca_administrador, biblioteca_auditor;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA Biblioteca
-    FROM PUBLIC, biblioteca_lector, biblioteca_bibliotecario,
-         biblioteca_administrador, biblioteca_auditor;
-REVOKE EXECUTE ON ALL ROUTINES IN SCHEMA Biblioteca
-    FROM PUBLIC, biblioteca_lector, biblioteca_bibliotecario,
-         biblioteca_administrador, biblioteca_auditor;
+-- 4. Las funciones y procedimientos nacen ejecutables por PUBLIC (todos).
+--    Se quita ese permiso y se da uno por uno.
+REVOKE EXECUTE ON ALL ROUTINES IN SCHEMA Biblioteca FROM PUBLIC;
 
--- Lector y bibliotecario consultan el catálogo; no tienen acceso a tablas.
-GRANT SELECT ON Biblioteca.catalogo
-    TO biblioteca_lector, biblioteca_bibliotecario;
+-- 5. Procedimientos y funciones con SECURITY DEFINER: corren con los
+--    permisos de su dueño (curso), así que quien los llama no necesita
+--    permiso sobre las tablas. Fijar search_path evita que alguien los
+--    engañe con una tabla homónima en otro esquema.
+ALTER PROCEDURE Biblioteca.registrar_prestamo(varchar, varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.registrar_devolucion(integer)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.crear_lector(varchar, varchar, varchar, varchar, varchar, varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.editar_lector(varchar, varchar, varchar, varchar, varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.desactivar_lector(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.activar_lector(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.desactivar_libro(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.activar_libro(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.crear_libro(varchar, varchar, varchar, varchar, smallint)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.editar_libro(varchar, varchar, varchar, varchar, smallint)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.crear_ejemplar(varchar, smallint, smallint)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.editar_ejemplar(varchar, smallint, smallint)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.desactivar_ejemplar(varchar, smallint)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.activar_ejemplar(varchar, smallint)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 
--- Operaciones del mostrador y gestión de lectores/libros.
-GRANT EXECUTE ON PROCEDURE Biblioteca.registrar_prestamo(varchar, varchar)
+ALTER PROCEDURE Biblioteca.crear_personal(varchar, varchar, varchar, varchar, varchar, varchar, varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.editar_personal(varchar, varchar, varchar, varchar, varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.desactivar_personal(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.activar_personal(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+
+ALTER FUNCTION Biblioteca.refrescar_reporte()
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER FUNCTION Biblioteca.historial_lector(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER FUNCTION Biblioteca.usuario_login(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+
+-- 6. Lector: consulta el catálogo y su historial mediante una rutina; no tiene
+--    acceso directo a las tablas.
+GRANT SELECT ON Biblioteca.catalogo TO biblioteca_lector;
+GRANT EXECUTE ON FUNCTION Biblioteca.historial_lector(varchar)
+    TO biblioteca_lector;
+
+-- 7. Bibliotecario: consulta el catálogo y realiza operaciones del mostrador
+--    y gestión de lectores/libros únicamente a través de los procedimientos.
+GRANT SELECT ON Biblioteca.catalogo TO biblioteca_bibliotecario;
+GRANT EXECUTE ON PROCEDURE Biblioteca.registrar_prestamo(varchar, varchar),
+                           Biblioteca.registrar_devolucion(integer),
+                           Biblioteca.crear_lector(varchar, varchar, varchar, varchar, varchar, varchar),
+                           Biblioteca.editar_lector(varchar, varchar, varchar, varchar, varchar),
+                           Biblioteca.desactivar_lector(varchar),
+                           Biblioteca.activar_lector(varchar),
+                           Biblioteca.desactivar_libro(varchar),
+                           Biblioteca.activar_libro(varchar),
+                           Biblioteca.crear_libro(varchar, varchar, varchar, varchar, smallint),
+                           Biblioteca.editar_libro(varchar, varchar, varchar, varchar, smallint),
+                           Biblioteca.crear_ejemplar(varchar, smallint, smallint),
+                           Biblioteca.editar_ejemplar(varchar, smallint, smallint),
+                           Biblioteca.desactivar_ejemplar(varchar, smallint),
+                           Biblioteca.activar_ejemplar(varchar, smallint)
     TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.registrar_devolucion(integer)
-    TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.crear_lector(varchar, varchar, varchar, varchar, varchar, varchar)
-    TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.editar_lector(varchar, varchar, varchar, varchar, varchar)
-    TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.desactivar_lector(varchar)
-    TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.activar_lector(varchar)
-    TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.desactivar_libro(varchar)
-    TO biblioteca_bibliotecario;
-GRANT EXECUTE ON PROCEDURE Biblioteca.activar_libro(varchar)
+GRANT EXECUTE ON FUNCTION Biblioteca.listar_libros(),
+                           Biblioteca.listar_ejemplares(varchar)
     TO biblioteca_bibliotecario;
 
--- Administración de cuentas de personal.
-GRANT EXECUTE ON PROCEDURE Biblioteca.crear_personal(varchar, varchar, varchar, varchar, varchar, varchar, varchar)
+-- 8. Administrador: administración de cuentas de personal mediante procedimientos.
+GRANT EXECUTE ON PROCEDURE Biblioteca.crear_personal(varchar, varchar, varchar, varchar, varchar, varchar, varchar),
+                           Biblioteca.editar_personal(varchar, varchar, varchar, varchar, varchar),
+                           Biblioteca.desactivar_personal(varchar),
+                           Biblioteca.activar_personal(varchar)
     TO biblioteca_administrador;
-GRANT EXECUTE ON PROCEDURE Biblioteca.editar_personal(varchar, varchar, varchar, varchar, varchar)
-    TO biblioteca_administrador;
-GRANT EXECUTE ON PROCEDURE Biblioteca.desactivar_personal(varchar)
-    TO biblioteca_administrador;
-GRANT EXECUTE ON PROCEDURE Biblioteca.activar_personal(varchar)
-    TO biblioteca_administrador;
 
--- Lectura de reportes y actualización de las vistas materializadas.
+-- 9. Auditor: lectura de reportes y actualización de las vistas materializadas.
 GRANT SELECT ON Biblioteca.top_prestados, Biblioteca.top_lectores,
                 Biblioteca.morosos, Biblioteca.notificacion_mora
     TO biblioteca_auditor;
 GRANT EXECUTE ON FUNCTION Biblioteca.refrescar_reporte()
     TO biblioteca_auditor;
 
--- El historial personal queda pendiente de una rutina que vincule de forma
--- segura la consulta con el lector autenticado.
+-- 10. Autenticador: lo único que hace es leer la cuenta que intenta entrar.
+GRANT EXECUTE ON FUNCTION Biblioteca.usuario_login(varchar)
+    TO biblioteca_autenticador;
+
+-- Resumen: qué puede hacer cada rol sobre cada tabla o vista del esquema
+SELECT grantee AS rol, table_name AS objeto,
+       string_agg(privilege_type, ', ' ORDER BY privilege_type) AS privilegios
+FROM   information_schema.role_table_grants
+WHERE  table_schema = 'biblioteca' AND grantee LIKE 'biblioteca_%'
+GROUP BY grantee, table_name
+ORDER BY grantee, table_name;

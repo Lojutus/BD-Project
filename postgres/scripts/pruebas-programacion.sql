@@ -344,6 +344,87 @@ SELECT isbn, ejemplares_disponibles FROM libro WHERE isbn = '9781111111111';  --
 SELECT * FROM descuadre;                                                      -- 0 filas
 ROLLBACK;
 
+-- 5.6 [DEBE PASAR] CRUD lógico de libros y ejemplares y disponibilidad activa
+-- Las bajas conservan las filas; ejemplares inactivos no se prestan ni cuentan
+-- como disponibles. Todo se revierte al final.
+BEGIN;
+CALL crear_libro('9790000000000', 'Libro CRUD', 'Autor de prueba',
+                 'Pruebas', 2026::smallint);
+CALL crear_ejemplar('9790000000000', 1::smallint);
+SELECT activo FROM libro WHERE isbn = '9790000000000';                        -- true
+SELECT activo FROM ejemplar
+WHERE isbn_libro = '9790000000000' AND numero_ejemplar = 1;                   -- true
+CALL editar_libro('9790000000000', 'Libro CRUD editado', 'Autor actualizado',
+                  'Pruebas', 2025::smallint);
+CALL editar_ejemplar('9790000000000', 1::smallint, 8::smallint);
+SELECT titulo FROM libro WHERE isbn = '9790000000000';                        -- Libro CRUD editado
+SELECT estado_ejemplar FROM ejemplar
+WHERE isbn_libro = '9790000000000' AND numero_ejemplar = 1;                   -- 8
+SELECT ejemplares_disponibles FROM libro
+WHERE isbn = '9790000000000';                                                -- 1
+
+INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
+VALUES ('2999999999', 'Prueba', 'CRUD', 'prueba.crud.catalogo@test.com', '2999999999');
+INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario)
+VALUES ('2999999999', 'hash-prueba', 'Lector');
+CALL desactivar_ejemplar('9790000000000', 1::smallint);
+SELECT activo, ejemplares_disponibles
+FROM libro WHERE isbn = '9790000000000';                                      -- true, 0
+SELECT activo FROM ejemplar
+WHERE isbn_libro = '9790000000000' AND numero_ejemplar = 1;                   -- false
+SELECT ejemplar_disponible('9790000000000') IS NULL;                         -- true
+SELECT * FROM descuadre WHERE isbn = '9790000000000';                         -- 0 filas
+DO $$
+BEGIN
+    BEGIN
+        INSERT INTO prestamo (
+            numero_ejemplar, isbn_libro, documento_usuario,
+            fecha_inicio, fecha_limite
+        )
+        VALUES (1, '9790000000000', '2999999999', CURRENT_DATE, CURRENT_DATE + 14);
+        RAISE EXCEPTION 'PRUEBA_FALLIDA: se permitió prestar un ejemplar inactivo.';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM = 'PRUEBA_FALLIDA: se permitió prestar un ejemplar inactivo.' THEN
+            RAISE;
+        END IF;
+        IF SQLERRM NOT LIKE 'El ejemplar%' THEN
+            RAISE;
+        END IF;
+    END;
+END;
+$$;
+CALL activar_ejemplar('9790000000000', 1::smallint);
+SELECT ejemplares_disponibles FROM libro
+WHERE isbn = '9790000000000';                                                -- 1
+INSERT INTO prestamo (
+    numero_ejemplar, isbn_libro, documento_usuario,
+    fecha_inicio, fecha_limite
+)
+VALUES (1, '9790000000000', '2999999999', CURRENT_DATE, CURRENT_DATE + 14);
+DO $$
+BEGIN
+    BEGIN
+        CALL desactivar_ejemplar('9790000000000', 1::smallint);
+        RAISE EXCEPTION 'PRUEBA_FALLIDA: se permitió desactivar un ejemplar prestado.';
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM = 'PRUEBA_FALLIDA: se permitió desactivar un ejemplar prestado.' THEN
+            RAISE;
+        END IF;
+        IF SQLERRM NOT LIKE 'No se puede desactivar%' THEN
+            RAISE;
+        END IF;
+    END;
+END;
+$$;
+UPDATE prestamo SET fecha_devolucion = CURRENT_DATE
+WHERE isbn_libro = '9790000000000' AND numero_ejemplar = 1;
+SELECT ejemplares_disponibles FROM libro
+WHERE isbn = '9790000000000';                                                -- 1
+
+CALL desactivar_libro('9790000000000');
+CALL activar_libro('9790000000000');
+ROLLBACK;
+
 
 -- ============================================================================
 -- HITO 5: ROLES Y PERMISOS (secciones 6 a 16)

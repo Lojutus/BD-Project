@@ -64,6 +64,11 @@
 
 SET search_path TO Biblioteca;
 
+ALTER TABLE libro
+    ADD COLUMN IF NOT EXISTS activo boolean NOT NULL DEFAULT true;
+ALTER TABLE ejemplar
+    ADD COLUMN IF NOT EXISTS activo boolean NOT NULL DEFAULT true;
+
 -- ============================================================================
 -- SECCIÓN 1: FUNCIONES DE APOYO
 -- ============================================================================
@@ -114,6 +119,7 @@ AS $$
     SELECT e.numero_ejemplar
     FROM ejemplar e
     WHERE e.isbn_libro = p_isbn
+      AND e.activo
       AND NOT EXISTS (
           SELECT 1
           FROM prestamo p
@@ -162,6 +168,96 @@ AS $$
         FROM libro
         WHERE isbn = p_isbn
           AND activo
+    );
+$$;
+
+-- Retorna todos los libros, incluidos los desactivados, para administración.
+CREATE OR REPLACE FUNCTION listar_libros()
+RETURNS TABLE (
+    isbn varchar,
+    titulo varchar,
+    autor varchar,
+    categoria varchar,
+    anio_publicacion smallint,
+    ejemplares_disponibles smallint,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT l.isbn, l.titulo, l.autor, l.categoria,
+           l.anio_publicacion, l.ejemplares_disponibles, l.activo
+    FROM   libro l
+    ORDER BY l.titulo, l.isbn;
+$$;
+
+-- Retorna todos los ejemplares del libro, incluidos los desactivados.
+CREATE OR REPLACE FUNCTION listar_ejemplares(p_isbn varchar)
+RETURNS TABLE (
+    numero_ejemplar smallint,
+    isbn_libro varchar,
+    estado_ejemplar smallint,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT e.numero_ejemplar, e.isbn_libro, e.estado_ejemplar, e.activo
+    FROM   ejemplar e
+    WHERE  e.isbn_libro = p_isbn
+    ORDER BY e.numero_ejemplar;
+$$;
+
+CREATE OR REPLACE FUNCTION existe_ejemplar(
+    p_isbn varchar,
+    p_numero smallint
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM ejemplar
+        WHERE isbn_libro = p_isbn AND numero_ejemplar = p_numero
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION ejemplar_activo(
+    p_isbn varchar,
+    p_numero smallint
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM ejemplar
+        WHERE isbn_libro = p_isbn
+          AND numero_ejemplar = p_numero
+          AND activo
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION ejemplar_tiene_prestamo_abierto(
+    p_isbn varchar,
+    p_numero smallint
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM prestamo
+        WHERE isbn_libro = p_isbn
+          AND numero_ejemplar = p_numero
+          AND fecha_devolucion IS NULL
     );
 $$;
 
@@ -380,6 +476,110 @@ BEGIN
 END;
 $$;
 
+-- Inserta un libro activo; ejemplares_disponibles inicia en cero.
+CREATE OR REPLACE FUNCTION insertar_libro(
+    p_isbn varchar,
+    p_titulo varchar,
+    p_autor varchar,
+    p_categoria varchar,
+    p_anio_publicacion smallint
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    INSERT INTO libro (isbn, titulo, autor, categoria, anio_publicacion, activo)
+    VALUES (p_isbn, p_titulo, p_autor, p_categoria, p_anio_publicacion, true);
+END;
+$$;
+
+-- Actualiza los datos descriptivos del libro sin cambiar su ISBN ni estado.
+CREATE OR REPLACE FUNCTION actualizar_libro(
+    p_isbn varchar,
+    p_titulo varchar,
+    p_autor varchar,
+    p_categoria varchar,
+    p_anio_publicacion smallint
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE libro
+    SET titulo = p_titulo,
+        autor = p_autor,
+        categoria = p_categoria,
+        anio_publicacion = p_anio_publicacion
+    WHERE isbn = p_isbn;
+
+    RETURN FOUND;
+END;
+$$;
+
+-- Inserta un ejemplar activo; el trigger sincroniza disponibilidad del libro.
+CREATE OR REPLACE FUNCTION insertar_ejemplar(
+    p_isbn varchar,
+    p_numero smallint,
+    p_estado smallint
+)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    INSERT INTO ejemplar (numero_ejemplar, isbn_libro, estado_ejemplar, activo)
+    VALUES (p_numero, p_isbn, p_estado, true);
+END;
+$$;
+
+-- Cambia el estado físico del ejemplar. Retorna true si se actualizó.
+CREATE OR REPLACE FUNCTION actualizar_ejemplar(
+    p_isbn varchar,
+    p_numero smallint,
+    p_estado smallint
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE ejemplar
+    SET estado_ejemplar = p_estado
+    WHERE isbn_libro = p_isbn
+      AND numero_ejemplar = p_numero;
+
+    RETURN FOUND;
+END;
+$$;
+
+-- Activa o desactiva un ejemplar sin borrar su relación con el historial.
+CREATE OR REPLACE FUNCTION cambiar_estado_ejemplar(
+    p_isbn varchar,
+    p_numero smallint,
+    p_activo boolean
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    UPDATE ejemplar
+    SET activo = p_activo
+    WHERE isbn_libro = p_isbn
+      AND numero_ejemplar = p_numero
+      AND activo <> p_activo;
+
+    RETURN FOUND;
+END;
+$$;
+
 -- ============================================================================
 -- SECCIÓN 2: PROCEDIMIENTOS
 -- ============================================================================
@@ -491,7 +691,9 @@ $$;
 -- procedimiento o de un INSERT directo):
 --   1. Completa fecha_inicio y fecha_limite si vienen NULL.
 --   2. Si el préstamo es abierto, bloquea cuentas en mora y libros
---      desactivados. Los registros históricos ya cerrados se permiten.
+--      o ejemplares desactivados. Los bloqueos de fila serializan la
+--      validación con las rutinas de inactivación. Los registros históricos
+--      ya cerrados se permiten.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION validar_prestamo()
 RETURNS trigger
@@ -506,8 +708,33 @@ BEGIN
         RAISE EXCEPTION 'La cuenta con documento % está en mora.', NEW.documento_usuario;
     END IF;
 
-    IF NEW.fecha_devolucion IS NULL AND NOT libro_activo(NEW.isbn_libro) THEN
-        RAISE EXCEPTION 'El libro con ISBN % está desactivado.', NEW.isbn_libro;
+    IF NEW.fecha_devolucion IS NULL THEN
+        PERFORM 1
+        FROM   libro
+        WHERE  isbn = NEW.isbn_libro
+          AND  activo
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            IF NOT existe_libro(NEW.isbn_libro) THEN
+                RAISE EXCEPTION 'El libro con ISBN % no existe.', NEW.isbn_libro;
+            END IF;
+            RAISE EXCEPTION 'El libro con ISBN % está desactivado.', NEW.isbn_libro;
+        END IF;
+
+        PERFORM 1
+        FROM   ejemplar
+        WHERE  isbn_libro = NEW.isbn_libro
+          AND  numero_ejemplar = NEW.numero_ejemplar
+          AND  activo
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            IF NOT existe_ejemplar(NEW.isbn_libro, NEW.numero_ejemplar) THEN
+                RAISE EXCEPTION 'El ejemplar % del libro % no existe.',
+                    NEW.numero_ejemplar, NEW.isbn_libro;
+            END IF;
+            RAISE EXCEPTION 'El ejemplar % del libro % está desactivado.',
+                NEW.numero_ejemplar, NEW.isbn_libro;
+        END IF;
     END IF;
 
     RETURN NEW;
@@ -521,8 +748,8 @@ FOR EACH ROW
 EXECUTE FUNCTION validar_prestamo();
 
 -- ----------------------------------------------------------------------------
--- Regla de negocio: Mantiene sincronizada libro.ejemplares_disponibles
--- (total de ejemplares - préstamos abiertos) ante cambios en prestamo o
+-- Regla de negocio: Mantiene sincronizada libro.ejemplares_disponibles con
+-- los ejemplares activos sin préstamo abierto, ante cambios en prestamo o
 -- ejemplar. En UPDATE que cambie isbn_libro recalcula ambos libros.
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION actualizar_disponibles()
@@ -544,11 +771,17 @@ BEGIN
 
     UPDATE libro l
     SET    ejemplares_disponibles =
-           (SELECT count(*) FROM ejemplar e
-            WHERE  e.isbn_libro = l.isbn)
-         - (SELECT count(*) FROM prestamo p
-            WHERE  p.isbn_libro = l.isbn
-              AND  p.fecha_devolucion IS NULL)
+           (SELECT count(*)
+            FROM   ejemplar e
+            WHERE  e.isbn_libro = l.isbn
+              AND  e.activo
+              AND  NOT EXISTS (
+                  SELECT 1
+                  FROM   prestamo p
+                  WHERE  p.isbn_libro = e.isbn_libro
+                    AND  p.numero_ejemplar = e.numero_ejemplar
+                    AND  p.fecha_devolucion IS NULL
+              ))
     WHERE  l.isbn IN (v_isbn_nuevo, v_isbn_viejo);
 
     RETURN NULL;
@@ -563,18 +796,18 @@ EXECUTE FUNCTION actualizar_disponibles();
 
 DROP TRIGGER IF EXISTS ejemplar_disponibles ON ejemplar;
 CREATE TRIGGER ejemplar_disponibles
-AFTER INSERT OR DELETE OR UPDATE OF isbn_libro ON ejemplar
+AFTER INSERT OR DELETE OR UPDATE OF isbn_libro, activo ON ejemplar
 FOR EACH ROW
 EXECUTE FUNCTION actualizar_disponibles();
 
 -- ============================================================================
--- SECCIÓN 4: GESTIÓN DE CUENTAS DE PERSONAL (HITO 5)    Responsable: Jose
+-- SECCIÓN 4: GESTIÓN DE CUENTAS DE PERSONAL (HITO 5)   
 -- Rol que las ejecuta: biblioteca_administrador (el EXECUTE se otorga en
 -- roles.sql). Administra cuentas de bibliotecario y auditor.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: crear_personal                         Responsable: Jose
+-- Procedimiento: crear_personal                         
 -- Crea una cuenta de personal (bibliotecario o auditor): inserta en cuenta y
 -- en usuario en la misma transacción.
 -- Validaciones: tipo de personal permitido; no debe existir documento ni correo.
@@ -615,7 +848,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: editar_personal                        Responsable: Jose
+-- Procedimiento: editar_personal                       
 -- Modifica los datos de contacto de una cuenta de personal (no cambia
 -- documento, contraseña, tipo ni estado).
 -- Validaciones: la cuenta debe existir y ser bibliotecario; p_correo no debe
@@ -656,7 +889,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: desactivar_personal                    Responsable: Jose
+-- Procedimiento: desactivar_personal                    
 -- Da de baja una cuenta de personal sin borrarla (activo = false).
 -- Validaciones: la cuenta debe existir, ser personal y estar activa.
 -- ----------------------------------------------------------------------------
@@ -691,7 +924,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: activar_personal                       Responsable: Jose
+-- Procedimiento: activar_personal                       
 -- Reactiva una cuenta de personal desactivada (activo = true).
 -- Validaciones: la cuenta debe existir, ser personal y estar inactiva.
 -- ----------------------------------------------------------------------------
@@ -726,7 +959,7 @@ END;
 $$;
 
 -- ============================================================================
--- SECCIÓN 5: GESTIÓN DE LECTORES (HITO 5)               Responsable: Jose
+-- SECCIÓN 5: GESTIÓN DE LECTORES (HITO 5)             
 -- Rol que las ejecuta: biblioteca_bibliotecario (el EXECUTE se otorga en
 -- roles.sql). Las rutinas no validan el tipo de usuario. La carga masiva por
 -- CSV llama a crear_lector una vez por fila (el bibliotecario no tiene INSERT
@@ -734,7 +967,7 @@ $$;
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: crear_lector                           Responsable: Jose
+-- Procedimiento: crear_lector                          
 -- Registra un lector nuevo (tipo_usuario = 'Lector' fijo, activo = true).
 -- Validaciones: no debe existir cuenta con p_documento ni con p_correo.
 -- ----------------------------------------------------------------------------
@@ -769,7 +1002,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: editar_lector                          Responsable: Jose
+-- Procedimiento: editar_lector                          
 -- Modifica los datos de contacto de un lector.
 -- Validaciones: la cuenta debe existir; p_correo no debe ser de OTRA cuenta.
 -- ----------------------------------------------------------------------------
@@ -804,7 +1037,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: desactivar_lector                      Responsable: Jose
+-- Procedimiento: desactivar_lector                     
 -- Da de baja a un lector sin borrar su historial (activo = false).
 -- Validaciones: debe existir, estar activo y no tener préstamos abiertos.
 -- ----------------------------------------------------------------------------
@@ -844,7 +1077,7 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- Procedimiento: activar_lector                         Responsable: Jose
+-- Procedimiento: activar_lector                         
 -- Reactiva a un lector desactivado (activo = true).
 -- Validaciones: debe existir y estar inactivo.
 -- ----------------------------------------------------------------------------
@@ -875,7 +1108,78 @@ END;
 $$;
 
 -- ============================================================================
--- SECCIÓN 5.1: ACTIVACIÓN E INACTIVACIÓN DE LIBROS (HITO 5) Responsable: Jose
+-- SECCIÓN 6: CONSULTAS PROTEGIDAS (HITO 5)         
+-- Funciones de solo consulta: LANGUAGE sql STABLE SECURITY DEFINER.
+-- ============================================================================
+-- Función: historial_lector                                 
+-- Rol que la ejecuta: biblioteca_lector.
+-- Regla de negocio: Permite que un lector vea SU historial y estado de
+-- préstamos (incluida su mora) sin tener SELECT sobre prestamo. La API pasa
+-- el documento del usuario autenticado, nunca un valor enviado por el cliente.
+
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION historial_lector(p_documento varchar)
+RETURNS TABLE (
+    id_prestamo integer,
+    isbn varchar,
+    titulo varchar,
+    numero_ejemplar smallint,
+    fecha_inicio date,
+    fecha_limite date,
+    fecha_devolucion date,
+    estado text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT p.id_prestamo,
+           l.isbn,
+           l.titulo,
+           p.numero_ejemplar,
+           p.fecha_inicio,
+           p.fecha_limite,
+           p.fecha_devolucion,
+           CASE
+               WHEN p.fecha_devolucion IS NOT NULL THEN 'Devuelto'
+               WHEN p.fecha_limite < CURRENT_DATE THEN 'En mora'
+               ELSE 'Activo'
+           END AS estado
+    FROM   prestamo p
+    JOIN   libro l ON l.isbn = p.isbn_libro
+    WHERE  p.documento_usuario = p_documento
+    ORDER BY p.fecha_inicio DESC, p.id_prestamo DESC;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- Función: usuario_login                                
+-- Regla de negocio: Única forma de leer el hash de una contraseña. Ningún
+-- perfil tiene SELECT sobre usuario; la API obtiene el hash de UNA cuenta,
+-- lo compara con bcrypt.compare y, según tipo_usuario, se conecta con el rol
+-- del perfil correspondiente.
+
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION usuario_login(p_correo varchar)
+RETURNS TABLE (
+    documento_usuario varchar,
+    contrasena varchar,
+    tipo_usuario varchar,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT u.documento_usuario, u.contrasena, u.tipo_usuario, u.activo
+    FROM   usuario u
+    JOIN   cuenta c ON c.documento = u.documento_usuario
+    WHERE  c.correo = p_correo;
+$$;
+
+-- ============================================================================
+-- SECCIÓN 5.1: ACTIVACIÓN E INACTIVACIÓN DE LIBROS (HITO 5) 
 -- Rol que las ejecuta: biblioteca_bibliotecario (EXECUTE en roles.sql).
 -- ============================================================================
 
@@ -893,6 +1197,11 @@ SECURITY DEFINER
 SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
+    PERFORM 1 FROM libro WHERE isbn = p_isbn FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+    END IF;
+
     IF NOT existe_libro(p_isbn) THEN
         RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
     END IF;
@@ -922,6 +1231,11 @@ SECURITY DEFINER
 SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
+    PERFORM 1 FROM libro WHERE isbn = p_isbn FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+    END IF;
+
     IF NOT existe_libro(p_isbn) THEN
         RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
     END IF;
@@ -938,47 +1252,190 @@ BEGIN
 END;
 $$;
 
--- ============================================================================
--- SECCIÓN 6: CONSULTAS PROTEGIDAS (HITO 5)              Responsable: Miguel
--- Funciones de solo consulta: LANGUAGE sql STABLE SECURITY DEFINER.
--- ============================================================================
+-- ----------------------------------------------------------------------------
+-- CRUD de libros: las bajas son lógicas; no se borra el historial.
+-- Rol que las ejecuta: biblioteca_bibliotecario.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE crear_libro(
+    p_isbn varchar,
+    p_titulo varchar,
+    p_autor varchar,
+    p_categoria varchar,
+    p_anio_publicacion smallint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    IF existe_libro(p_isbn) THEN
+        RAISE EXCEPTION 'Ya existe un libro con ISBN %.', p_isbn;
+    END IF;
+
+    PERFORM insertar_libro(
+        p_isbn, p_titulo, p_autor, p_categoria, p_anio_publicacion
+    );
+    RAISE NOTICE 'Libro creado: %', p_isbn;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE editar_libro(
+    p_isbn varchar,
+    p_titulo varchar,
+    p_autor varchar,
+    p_categoria varchar,
+    p_anio_publicacion smallint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    IF NOT existe_libro(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+    END IF;
+
+    IF NOT actualizar_libro(
+        p_isbn, p_titulo, p_autor, p_categoria, p_anio_publicacion
+    ) THEN
+        RAISE EXCEPTION 'No se pudo editar el libro con ISBN %.', p_isbn;
+    END IF;
+    RAISE NOTICE 'Libro actualizado: %', p_isbn;
+END;
+$$;
 
 -- ----------------------------------------------------------------------------
--- Función: historial_lector                             Responsable: Miguel
--- Rol que la ejecuta: biblioteca_lector.
--- Regla de negocio: Permite que un lector vea SU historial y estado de
--- préstamos (incluida su mora) sin tener SELECT sobre prestamo. La API pasa
--- el documento del usuario autenticado, nunca un valor enviado por el cliente.
--- Parámetros:
---   p_documento  varchar
--- Retorna: TABLE con una fila por préstamo de ese documento:
---   id_prestamo, isbn, titulo, numero_ejemplar,
---   fecha_inicio, fecha_limite, fecha_devolucion,
---   estado  -- 'Devuelto'  si fecha_devolucion IS NOT NULL
---           -- 'En mora'   si está abierto y fecha_limite < CURRENT_DATE
---           -- 'Activo'    en otro caso
--- Reglas:
---   - Filtrar estrictamente por documento_usuario = p_documento.
---   - Ordenar por fecha_inicio DESC.
---   - Si el documento no existe o no tiene préstamos, retorna 0 filas (sin error).
+-- CRUD de ejemplares: la baja lógica conserva las referencias de préstamos.
 -- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE crear_ejemplar(
+    p_isbn varchar,
+    p_numero smallint,
+    p_estado smallint DEFAULT 10
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    IF NOT existe_libro(p_isbn) THEN
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+    END IF;
+    PERFORM 1 FROM libro WHERE isbn = p_isbn AND activo FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No se puede agregar un ejemplar a un libro desactivado (%).', p_isbn;
+    END IF;
+    IF existe_ejemplar(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'Ya existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
 
--- ----------------------------------------------------------------------------
--- Función: datos_login                                  Responsable: Miguel
--- Rol que la ejecuta: biblioteca_autenticador (único privilegio de ese rol).
--- Regla de negocio: Única forma de leer el hash de una contraseña. Ningún
--- perfil tiene SELECT sobre usuario; la API obtiene el hash de UNA cuenta,
--- lo compara con bcrypt.compare y, según tipo_usuario, se conecta con el rol
--- del perfil correspondiente.
--- Parámetros:
---   p_documento  varchar
--- Retorna: TABLE (contrasena, tipo_usuario, activo) con 0 o 1 fila.
--- Reglas:
---   - No retorna nombres, correo ni ningún otro dato.
---   - Si el documento no existe, retorna 0 filas (sin error, para no revelar
---     qué documentos existen). La API responde "credenciales inválidas" tanto
---     si no hay fila como si activo = false o el hash no coincide.
--- ----------------------------------------------------------------------------
+    PERFORM insertar_ejemplar(p_isbn, p_numero, p_estado);
+    RAISE NOTICE 'Ejemplar creado: libro %, ejemplar %.', p_isbn, p_numero;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE editar_ejemplar(
+    p_isbn varchar,
+    p_numero smallint,
+    p_estado smallint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    PERFORM 1
+    FROM   ejemplar
+    WHERE  isbn_libro = p_isbn
+      AND  numero_ejemplar = p_numero
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+
+    IF NOT existe_ejemplar(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+    IF NOT ejemplar_activo(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'El ejemplar % del libro % está desactivado.', p_numero, p_isbn;
+    END IF;
+    IF ejemplar_tiene_prestamo_abierto(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'No se puede editar un ejemplar con un préstamo abierto.';
+    END IF;
+    IF NOT actualizar_ejemplar(p_isbn, p_numero, p_estado) THEN
+        RAISE EXCEPTION 'No se pudo editar el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+
+    RAISE NOTICE 'Ejemplar actualizado: libro %, ejemplar %.', p_isbn, p_numero;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE desactivar_ejemplar(
+    p_isbn varchar,
+    p_numero smallint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    PERFORM 1
+    FROM   ejemplar
+    WHERE  isbn_libro = p_isbn
+      AND  numero_ejemplar = p_numero
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+
+    IF NOT existe_ejemplar(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+    IF NOT ejemplar_activo(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'El ejemplar % del libro % ya está desactivado.', p_numero, p_isbn;
+    END IF;
+    IF ejemplar_tiene_prestamo_abierto(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'No se puede desactivar un ejemplar con un préstamo abierto.';
+    END IF;
+    IF NOT cambiar_estado_ejemplar(p_isbn, p_numero, false) THEN
+        RAISE EXCEPTION 'No se pudo desactivar el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+
+    RAISE NOTICE 'Ejemplar desactivado: libro %, ejemplar %.', p_isbn, p_numero;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE activar_ejemplar(
+    p_isbn varchar,
+    p_numero smallint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    PERFORM 1
+    FROM   ejemplar
+    WHERE  isbn_libro = p_isbn
+      AND  numero_ejemplar = p_numero
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+
+    IF NOT existe_ejemplar(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+    IF ejemplar_activo(p_isbn, p_numero) THEN
+        RAISE EXCEPTION 'El ejemplar % del libro % ya está activo.', p_numero, p_isbn;
+    END IF;
+    IF NOT cambiar_estado_ejemplar(p_isbn, p_numero, true) THEN
+        RAISE EXCEPTION 'No se pudo activar el ejemplar % del libro %.', p_numero, p_isbn;
+    END IF;
+
+    RAISE NOTICE 'Ejemplar activado: libro %, ejemplar %.', p_isbn, p_numero;
+END;
+$$;
+
 
 
 -- ============================================================================

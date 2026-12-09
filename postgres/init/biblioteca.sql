@@ -24,6 +24,7 @@ CREATE TABLE ejemplar(
     numero_ejemplar     smallint        NOT NULL CHECK(numero_ejemplar > 0),
     isbn_libro          varchar(13)     REFERENCES libro(isbn),
     estado_ejemplar     smallint        NOT NULL CHECK(estado_ejemplar BETWEEN 1 AND 10) DEFAULT 10,
+    activo              boolean         NOT NULL DEFAULT true,
     PRIMARY KEY         (numero_ejemplar, isbn_libro) 
 );
 
@@ -57,14 +58,30 @@ WHERE fecha_devolucion IS NULL;
 CREATE VIEW descuadre AS
 SELECT l.isbn, l.titulo,
        l.ejemplares_disponibles AS guardado,
-         (SELECT count(*) FROM ejemplar  e WHERE e.isbn_libro = l.isbn)
-       - (SELECT count(*) FROM prestamo p
-          WHERE p.isbn_libro = l.isbn AND p.fecha_devolucion IS NULL) AS calculado
+       (SELECT count(*)
+        FROM   ejemplar e
+        WHERE  e.isbn_libro = l.isbn
+          AND  e.activo
+          AND  NOT EXISTS (
+              SELECT 1
+              FROM   prestamo p
+              WHERE  p.isbn_libro = e.isbn_libro
+                AND  p.numero_ejemplar = e.numero_ejemplar
+                AND  p.fecha_devolucion IS NULL
+          )) AS calculado
 FROM   libro l
 WHERE  l.ejemplares_disponibles <>
-         (SELECT count(*) FROM ejemplar  e WHERE e.isbn_libro = l.isbn)
-       - (SELECT count(*) FROM prestamo p
-          WHERE p.isbn_libro = l.isbn AND p.fecha_devolucion IS NULL);
+       (SELECT count(*)
+        FROM   ejemplar e
+        WHERE  e.isbn_libro = l.isbn
+          AND  e.activo
+          AND  NOT EXISTS (
+              SELECT 1
+              FROM   prestamo p
+              WHERE  p.isbn_libro = e.isbn_libro
+                AND  p.numero_ejemplar = e.numero_ejemplar
+                AND  p.fecha_devolucion IS NULL
+          ));
 
 CREATE MATERIALIZED VIEW top_prestados AS
 SELECT l.isbn, l.titulo, count(pr.id_prestamo) AS num_prestamos
@@ -90,7 +107,7 @@ ORDER BY apellidos, nombres;
 
 -- ----------------------------------------------------------------------------
 -- Vista: catalogo
--- Regla: catálogo de libros activos. ejemplares_disponibles se toma de libro
+-- Regla: catálogo de libros activos y disponibles. ejemplares_disponibles se toma de libro
 -- tal cual (lo mantiene el trigger actualizar_disponibles); no se recalcula ni
 -- se exponen datos de prestamos o lectores
 -- ----------------------------------------------------------------------------

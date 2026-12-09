@@ -11,7 +11,24 @@ INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono) VALUES
 ('1000000004', 'Ana', 'Rios', 'ana@test.com', '3004444444'),
 ('1000000005', 'Luis', 'Torres', 'luis@test.com', '3005555555'),
 ('1000000006', 'Elena', 'Vargas', 'elena@test.com', '3006666666'),
-('1000000007', 'Pedro', 'Mendoza', 'pedro@test.com', '3007777777');
+('1000000007', 'Pedro', 'Mendoza', 'pedro@test.com', '3007777777'),
+('1000000008', 'Beatriz', 'Bibliotecaria', 'bibliotecario@test.com', '3008888888'),
+('1000000009', 'Andres', 'Administrador', 'administrador@test.com', '3009999999'),
+('1000000010', 'Sofia', 'Auditora', 'auditor@test.com', '3010000000');
+
+-- Usuarios de prueba. Todas las contrasenas son el hash bcrypt de
+-- "biblioteca2026"; las siete cuentas de lectores conservan su perfil.
+INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario) VALUES
+('1000000001', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000002', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000003', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000004', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000005', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000006', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000007', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Lector'),
+('1000000008', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Bibliotecario'),
+('1000000009', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Administrador'),
+('1000000010', '$2b$10$/xEmY0Ogk/BeJBaseAuMquj6cz/9a/oPA4RRiqd9nfcX4r4g5yAbC', 'Auditor');
 
 -- 2. Insert Libros
 INSERT INTO libro (isbn, titulo, autor, categoria, anio_publicacion) VALUES
@@ -60,9 +77,17 @@ INSERT INTO prestamo (numero_ejemplar, isbn_libro, documento_usuario, fecha_inic
 -- tras la carga masiva; a partir de aqui lo mantienen los triggers.
 UPDATE libro l
 SET    ejemplares_disponibles =
-         (SELECT count(*) FROM ejemplar e WHERE e.isbn_libro = l.isbn)
-       - (SELECT count(*) FROM prestamo p
-          WHERE p.isbn_libro = l.isbn AND p.fecha_devolucion IS NULL);
+       (SELECT count(*)
+        FROM   ejemplar e
+        WHERE  e.isbn_libro = l.isbn
+          AND  e.activo
+          AND  NOT EXISTS (
+              SELECT 1
+              FROM   prestamo p
+              WHERE  p.isbn_libro = e.isbn_libro
+                AND  p.numero_ejemplar = e.numero_ejemplar
+                AND  p.fecha_devolucion IS NULL
+          ));
 
 COMMIT;
 

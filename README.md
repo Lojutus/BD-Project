@@ -18,14 +18,13 @@ Juan Miguel Salcedo Garay - 2538076
 |---|---|---|---|
 | `postgres` | `postgres:16` | El motor relacional del curso | `localhost:5432` |
 | `pgadmin` | `dpage/pgadmin4` | Administración gráfica de Postgres | `localhost:5050` |
-| `node` | `node:20-alpine` | Corre el proyecto Node.js de la práctica/proyecto | `localhost:3000` |
+| `node` | `node:26-alpine` | Corre el proyecto Node.js de la biblioteca | `localhost:3000` |
 
 ## Estructura (lo único que necesitas tocar)
 
 ```
-entorno-docker/
+BD-Project/
 ├── docker-compose.yml
-├── .env.example              # copiar a .env si quieres cambiar credenciales/puertos
 ├── postgres/
 │   ├── init/                 # scripts que corren UNA vez (base vacía) — esquema + datos semilla
 │   ├── scripts/               # scripts sueltos para correr a mano cuando quieras
@@ -48,8 +47,10 @@ Cada subcarpeta tiene su propio `README.md` con el detalle.
 
 ## Primer arranque
 
-```bash
-cd entorno-docker
+Desde PowerShell, en la carpeta que contiene `BD-Project`:
+
+```powershell
+cd .\BD-Project
 docker compose up -d
 ```
 
@@ -62,6 +63,28 @@ scripts de `postgres/init/` (si hay alguno) para crear el esquema inicial.
   (`biblioteca`) la primera vez y luego la recuerda.
 - **Node:** si `node/proyecto/` tiene un `package.json`, tu app queda
   disponible en `http://localhost:3000` (o el puerto que uses).
+
+## Documentación interactiva de la API Biblioteca
+
+Desde PowerShell, en la carpeta que contiene `BD-Project`, inicia sus
+servicios y revisa que Node termine de arrancar:
+
+```powershell
+cd .\BD-Project
+docker compose up -d
+docker compose ps
+docker compose logs -f node
+```
+
+Cuando los logs indiquen que la API está disponible, abre:
+
+- **Documentación interactiva (Scalar):** http://localhost:3000/docs
+- **Especificación OpenAPI JSON:** http://localhost:3000/openapi.json
+
+Si configuraste otro `NODE_PORT`, reemplaza `3000` por ese puerto. Si las
+direcciones no cargan, revisa el estado y los logs de Node con los comandos
+anteriores. Para salir de la vista de logs usa `Ctrl+C`; los contenedores
+siguen ejecutándose.
 
 Solo necesitas Postgres y pgAdmin encendidos (por ejemplo, en las semanas de
 SQL puro, sin API)? Levanta solo esos dos:

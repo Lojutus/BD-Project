@@ -143,9 +143,17 @@ ORDER BY n;
 -- recomputa la copia; en el Hito 4 lo hará un trigger
 UPDATE libro l
 SET    ejemplares_disponibles =
-         (SELECT count(*) FROM ejemplar  e WHERE e.isbn_libro = l.isbn)
-       - (SELECT count(*) FROM prestamo p
-          WHERE p.isbn_libro = l.isbn AND p.fecha_devolucion IS NULL);
+       (SELECT count(*)
+        FROM   ejemplar e
+        WHERE  e.isbn_libro = l.isbn
+          AND  e.activo
+          AND  NOT EXISTS (
+              SELECT 1
+              FROM   prestamo p
+              WHERE  p.isbn_libro = e.isbn_libro
+                AND  p.numero_ejemplar = e.numero_ejemplar
+                AND  p.fecha_devolucion IS NULL
+          ));
 
 REFRESH MATERIALIZED VIEW top_prestados;
 REFRESH MATERIALIZED VIEW top_lectores;

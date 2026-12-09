@@ -5,10 +5,9 @@ alfabético, **solo si `postgres/data/` está vacía** (es decir, la primera vez
 que se crea la base, o después de borrarla para empezar de cero).
 
 En esta copia, el orden alfabético es `biblioteca.sql`, `datos-prueba.sql`,
-`programacion.sql` y `roles.sql`. El último crea los roles de perfil y concede
-los permisos mínimos; requiere que el esquema y sus rutinas ya existan.
-Los perfiles son roles `NOLOGIN`; la API debe conectarse con cuentas dedicadas
-y asumir el rol de perfil correspondiente.
+`programacion.sql` y `roles.sql`. El último crea los cinco roles de aplicación
+con `LOGIN` y permisos mínimos; requiere que el esquema y sus rutinas ya
+existan. La API se conecta directamente con esos roles, todos no-superusuario.
 
 
 # Funciones definidas
@@ -27,14 +26,26 @@ protegen las operaciones realizadas directamente sobre las tablas.
 |---|---|---|---|---|
 | `en_mora(p_documento)` | Función | `prestamo` | — | Devuelve verdadero si la cuenta tiene al menos un préstamo abierto cuyo `fecha_limite` es anterior a `CURRENT_DATE`; una fecha límite igual al día actual no implica mora. |
 | `prestamos_abiertos(p_documento)` | Función | `prestamo` | — | Cuenta los préstamos de la cuenta cuyo `fecha_devolucion` es `NULL`. |
-| `ejemplar_disponible(p_isbn)` | Función | `ejemplar`, `prestamo` | — | Selecciona el menor número de ejemplar libre para el ISBN, excluyendo ejemplares con préstamos abiertos; devuelve `NULL` si no existe el libro o no quedan ejemplares disponibles. |
+| `ejemplar_disponible(p_isbn)` | Función | `ejemplar`, `prestamo` | — | Selecciona el menor ejemplar activo que no tenga un préstamo abierto; devuelve `NULL` si no existe o no queda uno disponible. |
+| `listar_libros()` | Función | `libro` | — | Lista libros activos e inactivos para gestión del bibliotecario. |
+| `listar_ejemplares(p_isbn)` | Función | `ejemplar` | — | Lista ejemplares activos e inactivos de un libro. |
+| `crear_libro(...)`, `editar_libro(...)` | Procedimientos | `libro` | — | Crean o actualizan los datos descriptivos del libro; un libro nuevo inicia activo y sin ejemplares. |
+| `desactivar_libro(p_isbn)`, `activar_libro(p_isbn)` | Procedimientos | `libro` | — | Desactivan/reactivan un libro sin borrar los datos ni el historial de préstamos. |
+| `crear_ejemplar(...)`, `editar_ejemplar(...)` | Procedimientos | `ejemplar` | — | Crean o actualizan ejemplares; los nuevos inician activos y no se editan si tienen un préstamo abierto. |
+| `desactivar_ejemplar(...)`, `activar_ejemplar(...)` | Procedimientos | `ejemplar` | — | Desactivan/reactivan ejemplares sin borrarlos; no se puede desactivar uno prestado. |
 | `registrar_prestamo(p_documento, p_isbn)` | Procedimiento | `cuenta`, `libro`, `ejemplar`, `prestamo` | — | Punto de entrada de la API para registrar un préstamo: valida existencia de cuenta y libro, ausencia de mora y disponibilidad de ejemplar; crea el préstamo con fecha actual y límite de 14 días. |
 | `registrar_devolucion(p_id_prestamo)` | Procedimiento | `prestamo` | — | Punto de entrada de la API para devolver un préstamo abierto: exige que el préstamo exista y tenga `fecha_devolucion IS NULL`, y establece la fecha de devolución a `CURRENT_DATE`. |
-| `validar_prestamo()` | Función | `prestamo` | — | Función ejecutada por el trigger `prestamo_validar`; completa fechas predeterminadas y rechaza préstamos abiertos de cuentas en mora. |
+| `validar_prestamo()` | Función | `prestamo` | — | Función ejecutada por el trigger `prestamo_validar`; completa fechas predeterminadas y rechaza préstamos abiertos de cuentas en mora, libros inactivos o ejemplares inactivos. |
 | `prestamo_validar` | Trigger | `prestamo` | `BEFORE INSERT` | Invoca `validar_prestamo()` en cada inserción: rellena `fecha_inicio` y `fecha_limite` si son `NULL` y permite registros históricos cerrados. |
-| `actualizar_disponibles()` | Función | `libro`, `ejemplar`, `prestamo` | — | Función compartida ejecutada por los triggers de disponibilidad; recalcula `libro.ejemplares_disponibles` como total de ejemplares menos préstamos abiertos. |
+| `actualizar_disponibles()` | Función | `libro`, `ejemplar`, `prestamo` | — | Función compartida ejecutada por los triggers; cuenta ejemplares activos sin préstamo abierto. |
 | `prestamo_disponibles` | Trigger | `prestamo` | `AFTER INSERT OR DELETE OR UPDATE OF isbn_libro, fecha_devolucion` | Recalcula los libros afectados después de cambios en préstamos. En `UPDATE` recalcula tanto el ISBN anterior como el nuevo. |
-| `ejemplar_disponibles` | Trigger | `ejemplar` | `AFTER INSERT OR DELETE OR UPDATE OF isbn_libro` | Recalcula los libros afectados después de cambios en los ejemplares. En `UPDATE` recalcula tanto el ISBN anterior como el nuevo. |
+| `ejemplar_disponibles` | Trigger | `ejemplar` | `AFTER INSERT OR DELETE OR UPDATE OF isbn_libro, activo` | Recalcula los libros afectados después de cambios en ejemplares o su estado activo. |
+
+`libro.activo` y `ejemplar.activo` son `BOOLEAN NOT NULL DEFAULT true`.
+Las bajas del catálogo son lógicas: se usan `desactivar_*` y `activar_*`;
+los procedimientos de gestión se conceden al rol `biblioteca_bibliotecario`.
+Los préstamos abiertos impiden desactivar o editar un ejemplar, y el trigger de
+préstamos rechaza ejemplares inactivos.
 
 Para consultar y agregar datos a la base de datos de forma controlada, de
 acuerdo con las reglas del negocio, se implementaron las siguientes funciones:
@@ -76,10 +87,9 @@ actualmente una cuenta. Sirve como apoyo de consulta y diagnóstico.
 
 ### `ejemplar_disponible`
 
-**Regla de negocio:** Selecciona un ejemplar libre de un libro (ISBN) para
-prestarlo. Retorna el menor numero_ejemplar que no tenga un préstamo abierto
-en prestamo, o NULL si el libro no existe o todos sus ejemplares están
-prestados.
+**Regla de negocio:** Selecciona un ejemplar activo libre de un libro (ISBN)
+para prestarlo. Retorna el menor numero_ejemplar que no tenga un préstamo
+abierto, o NULL si el libro no existe o no quedan ejemplares activos disponibles.
 
 ### `registrar_prestamo`
 
@@ -100,5 +110,5 @@ que provenga del procedimiento o de un INSERT directo.
 
 **Regla de negocio:** Mantiene sincronizada la columna desnormalizada
 libro.ejemplares_disponibles ante cualquier cambio en prestamo o ejemplar
-(INSERT, DELETE o UPDATE de columnas relevantes), usando la fórmula exacta:
-total de ejemplares del libro menos préstamos abiertos del libro.
+(INSERT, DELETE o UPDATE de columnas relevantes), contando ejemplares activos
+que no tengan préstamo abierto.

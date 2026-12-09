@@ -19,6 +19,21 @@ RESET ROLE;
 SET ROLE biblioteca_bibliotecario;
 SELECT * FROM catalogo;                                                        -- pasa
 BEGIN;
+CALL crear_libro('9790000000000', 'Libro CRUD', 'Autor de prueba',
+                 'Pruebas', 2026::smallint);                                  -- pasa
+SELECT isbn, activo FROM listar_libros()
+WHERE isbn = '9790000000000';                                                 -- activo = true
+CALL crear_ejemplar('9790000000000', 1::smallint);                            -- pasa; activo = true
+CALL editar_libro('9790000000000', 'Libro CRUD editado', 'Autor de prueba',
+                  'Pruebas', 2025::smallint);                                 -- pasa
+CALL editar_ejemplar('9790000000000', 1::smallint, 8::smallint);             -- pasa
+SELECT * FROM listar_ejemplares('9790000000000');                             -- activo = true, estado = 8
+CALL desactivar_ejemplar('9790000000000', 1::smallint);                       -- pasa; disponibilidad = 0
+CALL activar_ejemplar('9790000000000', 1::smallint);                          -- pasa; disponibilidad = 1
+CALL desactivar_libro('9790000000000');                                       -- pasa
+CALL activar_libro('9790000000000');                                          -- pasa
+ROLLBACK;
+BEGIN;
 CALL desactivar_libro('9781111111111');                                       -- pasa
 SELECT * FROM catalogo WHERE isbn = '9781111111111';                          -- 0 filas
 CALL activar_libro('9781111111111');                                          -- pasa
