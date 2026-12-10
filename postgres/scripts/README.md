@@ -17,7 +17,7 @@ docker compose exec postgres psql -U biblioteca -d biblioteca
 biblioteca=# \i /scripts/mi_consulta.sql
 ```
 
-Para cargar los datos de prueba masivos (incluye los de `datos-prueba.sql`, sobre una base recién creada):
+# Para cargar los datos de prueba masivos (incluye los de `datos-prueba.sql`, sobre una base recién creada):
 
 ```bash
 docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/datos-prueba-expandido.sql
@@ -42,7 +42,7 @@ docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_libros=
 docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_lectores=/scripts/datos/mis_datos.csv -f /scripts/carga-lectores.sql    
 ```
 
-Para verificar los privilegios de los cuatro roles después de la inicialización:
+# Para verificar los privilegios de los cuatro roles después de la inicialización:
 
 ```bash
 docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/pruebas-permisos.sql
