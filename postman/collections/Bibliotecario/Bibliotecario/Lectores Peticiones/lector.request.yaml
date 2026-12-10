@@ -1,0 +1,11 @@
+$kind: http-request
+url: http://localhost:3000/lectores
+method: GET
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: 51330509-7123-4526-aed0-7915299ac743
+order: 2000
