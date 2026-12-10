@@ -59,6 +59,7 @@ UPDATE stg_libro SET motivo = CASE
     WHEN ejemplares_disponibles !~ '^-?[0-9]{1,6}$'
                                                   THEN 'ejemplares no numérico'
     WHEN ejemplares_disponibles::integer < 0      THEN 'ejemplares negativo'
+    WHEN ejemplares_disponibles::integer > 100    THEN 'ejemplares fuera de rango (máximo 100)'
     WHEN EXISTS (SELECT 1 FROM libro l WHERE l.isbn = stg_libro.isbn)
                                                   THEN 'isbn ya existe en el catálogo'
 END;
@@ -73,13 +74,18 @@ WHERE motivo IS NULL
                 AND s2.motivo IS NULL
                 AND s2.linea_csv < stg_libro.linea_csv);
 
--- 5. Pasar las filas válidas a la tabla final (ahora sí, con su tipo)
-INSERT INTO libro (isbn, titulo, autor, categoria, anio_publicacion, ejemplares_disponibles)
-SELECT isbn, titulo, autor, categoria,
-       anio_publicacion::smallint, ejemplares_disponibles::integer
+-- 5. Libros válidos (sin ejemplares_disponibles: lo calcula el trigger)
+INSERT INTO libro (isbn, titulo, autor, categoria, anio_publicacion)
+SELECT isbn, titulo, autor, categoria, anio_publicacion::smallint
 FROM stg_libro
 WHERE motivo IS NULL;
 
+-- 5.1 Un ejemplar físico por cada unidad indicada en el CSV
+INSERT INTO ejemplar (numero_ejemplar, isbn_libro, estado_ejemplar, activo)
+SELECT n, s.isbn, 10, true
+FROM stg_libro s
+CROSS JOIN LATERAL generate_series(1, s.ejemplares_disponibles::integer) AS n
+WHERE s.motivo IS NULL;
 -- 6. Dejar constancia de las rechazadas
 INSERT INTO rechazo_carga (archivo, linea, contenido, motivo)
 SELECT :'archivo_libros', linea_csv, contenido, motivo

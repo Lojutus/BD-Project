@@ -1,0 +1,11 @@
+$kind: http-request
+url: http://localhost:3000/libros
+method: GET
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: 113e984e-75c0-451a-953e-3e8cc6a16f6a
+order: 3000

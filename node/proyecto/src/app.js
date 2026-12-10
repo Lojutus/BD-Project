@@ -9,12 +9,14 @@ import express from 'express';
 import { apiReference } from '@scalar/express-api-reference';
 import { rutasAuth } from './auth.js';
 import { rutasLibros } from './rutas/libros.js';
+import { rutasLectores } from './rutas/lectores.js';
 import { rutasPrestamos } from './rutas/prestamos.js';
 import { especificacion } from './openapi.js';
 import { manejarError } from './errores.js';
 import { verificarConexiones } from './db.js';
 import { rutasReportes } from './rutas/reportes.js';
 import { rutasPersonal } from './rutas/personal.js';
+
 
 const app = express();
 app.use(express.json());
@@ -28,6 +30,7 @@ app.use('/docs', apiReference({ url: '/openapi.json' }));
 app.use(rutasAuth);
 app.use(rutasLibros);
 app.use(rutasPrestamos);
+app.use(rutasLectores);
 app.use(rutasReportes);
 app.use(rutasPersonal);
 

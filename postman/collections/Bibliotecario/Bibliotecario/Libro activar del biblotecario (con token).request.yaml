@@ -1,0 +1,11 @@
+$kind: http-request
+url: http://localhost:3000/libros/9782222222222/activar
+method: PATCH
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: d0bd3656-b56f-42f4-a6dd-c1b22fc9ad15
+order: 7000

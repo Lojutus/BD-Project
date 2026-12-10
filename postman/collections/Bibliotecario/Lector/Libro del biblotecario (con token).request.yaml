@@ -1,0 +1,11 @@
+$kind: http-request
+url: http://localhost:3000/libros/9782222222222
+method: GET
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: 2a77249d-252d-48a1-bf17-1963ee4d5866
+order: 3000
