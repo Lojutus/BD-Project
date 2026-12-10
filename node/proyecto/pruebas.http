@@ -3,7 +3,7 @@
 # activa en Biblioteca.usuario. Las cuentas semilla usan biblioteca2026.
 
 @api = http://localhost:3000
-@isbn = 9786666666666
+@isbn = 9784444444444
 @contrasena = biblioteca2026
 
 ### Login lector
@@ -36,28 +36,152 @@ Content-Type: application/json
 
 ### Catálogo
 GET {{api}}/libros?q=borges
-Authorization: Bearer {{lector.response.body.token}}
+Authorization: Bearer {{lector.response.body.$.token}}
 
 ### Consultar un libro activo por ISBN
 GET {{api}}/libros/{{isbn}}
-Authorization: Bearer {{lector.response.body.token}}
+Authorization: Bearer {{lector.response.body.$.token}}
 
 ### Historial del lector autenticado
 GET {{api}}/prestamos/mis
-Authorization: Bearer {{lector.response.body.token}}
+Authorization: Bearer {{lector.response.body.$.token}}
 
 ### Registrar un préstamo (la base elige un ejemplar disponible)
 POST {{api}}/prestamos
-Authorization: Bearer {{bibliotecario.response.body.token}}
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
 Content-Type: application/json
 
 {"documento": "1000000003", "isbn": "{{isbn}}"}
 
-### Registrar una devolución
-# Reemplazar 1 por el id_prestamo abierto que se desea devolver.
-POST {{api}}/prestamos/1/devolucion
-Authorization: Bearer {{bibliotecario.response.body.token}}
+
 
 ### Cerrar sesión
 POST {{api}}/logout
-Authorization: Bearer {{bibliotecario.response.body.token}}
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
+
+### =====================================================================
+### PERMISOS POR PERFIL (hito 5)
+### Ejecutar de arriba a abajo y con los logins de arriba ya ejecutados.
+### Si repites la corrida, los POST con clave fija darán 422 por duplicado:
+### cambia el documento o recarga datos-prueba.sql.
+### =====================================================================
+
+### [AUDITOR] Reporte 1: top prestados (200)
+GET {{api}}/reportes/top-prestados
+Authorization: Bearer {{auditor.response.body.$.token}}
+
+### [AUDITOR] Reporte 2: top lectores (200)
+GET {{api}}/reportes/top-lectores
+Authorization: Bearer {{auditor.response.body.$.token}}
+
+### [AUDITOR] Reporte 3: morosos (200)
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{auditor.response.body.$.token}}
+
+### [AUDITOR] Reporte 4: notificación de mora (200)
+GET {{api}}/reportes/notificacion-mora
+Authorization: Bearer {{auditor.response.body.$.token}}
+
+### [AUDITOR] Refrescar vistas materializadas (204)
+POST {{api}}/reportes/refrescar
+Authorization: Bearer {{auditor.response.body.$.token}}
+
+### [AUDITOR] Modificar un libro: prohibido (403)
+DELETE {{api}}/libros/{{isbn}}
+Authorization: Bearer {{auditor.response.body.$.token}}
+
+### [AUDITOR] Registrar un préstamo: prohibido (403)
+POST {{api}}/prestamos
+Authorization: Bearer {{auditor.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "1000000004", "isbn": "{{isbn}}"}
+
+### [ADMINISTRADOR] Crear bibliotecario (201)
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "2000000202", "nombres": "Prueba", "apellidos": "Bibliotecario", "correo": "prueba.personal@test.com", "telefono": "3000000202", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
+
+### [ADMINISTRADOR] Editar los datos de contacto de la cuenta (200)
+PUT {{api}}/personal/2000000202
+Authorization: Bearer {{administrador.response.body.$.token}}
+Content-Type: application/json
+
+{"telefono": "3000000299"}
+
+### [ADMINISTRADOR] Inactivar la cuenta (204)
+DELETE {{api}}/personal/2000000202
+Authorization: Bearer {{administrador.response.body.$.token}}
+
+### [ADMINISTRADOR] Reactivarla (204)
+PATCH {{api}}/personal/2000000202/activar
+Authorization: Bearer {{administrador.response.body.$.token}}
+
+### [ADMINISTRADOR] Gestionar un libro: prohibido (403)
+DELETE {{api}}/libros/{{isbn}}
+Authorization: Bearer {{administrador.response.body.$.token}}
+
+### [ADMINISTRADOR] Registrar un préstamo: prohibido (403)
+POST {{api}}/prestamos
+Authorization: Bearer {{administrador.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "1000000004", "isbn": "{{isbn}}"}
+
+### [ADMINISTRADOR] Consultar reportes: prohibido (403)
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{administrador.response.body.$.token}}
+
+### [BIBLIOTECARIO] Registrar un préstamo (201)
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "1000000004", "isbn": "{{isbn}}"}
+
+### [BIBLIOTECARIO] Registrar una devolución (204)
+POST {{api}}/prestamos/12/devolucion
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
+
+### [BIBLIOTECARIO] Gestionar personal: prohibido (403)
+POST {{api}}/personal
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "2000000303", "nombres": "X", "apellidos": "Y", "correo": "x@test.com", "telefono": "3000000303", "contrasena": "clave2026", "tipo_usuario": "Auditor"}
+
+### [BIBLIOTECARIO] Consultar reportes: prohibido (403)
+GET {{api}}/reportes/top-prestados
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
+
+### [ERROR] Sin token: 401
+GET {{api}}/reportes/morosos
+
+### [ERROR] Libro inexistente: 404
+GET {{api}}/libros/0000000000000
+Authorization: Bearer {{lector.response.body.$.token}}
+
+### [ERROR] Documento duplicado: 409 esperado
+# Hoy devuelve 422: crear_personal lanza P0001. Pasa a 409 cuando José
+# agregue USING ERRCODE = '23505' a los RAISE de la sección 4.
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "1000000008", "nombres": "Beatriz", "apellidos": "Duplicada", "correo": "otra@test.com", "telefono": "3008888888", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
+
+### [ERROR] Regla de negocio: préstamo a una cuenta en mora: 422
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "1000000006", "isbn": "{{isbn}}"}
+
+### [ERROR] Validación: personal sin contraseña: 400
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.$.token}}
+Content-Type: application/json
+
+{"documento": "2000000404", "nombres": "Sin", "apellidos": "Clave", "correo": "sin.clave@test.com", "telefono": "3000000404", "tipo_usuario": "Auditor"}

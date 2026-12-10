@@ -45,6 +45,10 @@ export const especificacion = swaggerJSDoc({
           in: 'path', name: 'isbn', required: true,
           schema: { type: 'string', pattern: '^[0-9]{13}$' }, example: '9786666666666',
         },
+        Documento: {
+          in: 'path', name: 'documento', required: true,
+          schema: { type: 'string', pattern: '^[0-9]{8,10}$' }, example: '1000000008',
+        },
       },
       schemas: {
         Error: error,
@@ -70,6 +74,51 @@ export const especificacion = swaggerJSDoc({
             fecha_limite: { type: 'string', format: 'date' },
             fecha_devolucion: { type: 'string', format: 'date', nullable: true },
             estado: { type: 'string', enum: ['Devuelto', 'En mora', 'Activo'] },
+          },
+        },
+        TopPrestado: {
+          type: 'object',
+          properties: {
+            isbn: { type: 'string' },
+            titulo: { type: 'string' },
+            num_prestamos: { type: 'integer' },
+          },
+        },
+        TopLector: {
+          type: 'object',
+          properties: {
+            documento: { type: 'string' },
+            nombres: { type: 'string' },
+            apellidos: { type: 'string' },
+            correo: { type: 'string' },
+            libros_leidos: { type: 'integer' },
+          },
+        },
+        Moroso: {
+          type: 'object',
+          properties: {
+            documento: { type: 'string' },
+            nombres: { type: 'string' },
+            apellidos: { type: 'string' },
+            correo: { type: 'string' },
+            prestamos_en_mora: { type: 'integer' },
+            max_dias_mora: { type: 'integer' },
+          },
+        },
+        NotificacionMora: {
+          type: 'object',
+          properties: {
+            id_prestamo: { type: 'integer' },
+            documento: { type: 'string' },
+            nombres: { type: 'string' },
+            apellidos: { type: 'string' },
+            correo: { type: 'string' },
+            telefono: { type: 'string' },
+            isbn: { type: 'string' },
+            titulo: { type: 'string' },
+            numero_ejemplar: { type: 'integer' },
+            fecha_limite: { type: 'string', format: 'date' },
+            dias_mora: { type: 'integer' },
           },
         },
       },

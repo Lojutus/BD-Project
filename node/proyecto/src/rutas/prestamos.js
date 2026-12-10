@@ -59,6 +59,8 @@ rutasPrestamos.get('/prestamos/mis', requiere('lector'), async (req, res) => {
  *               type: object
  *               properties:
  *                 mensaje: { type: string }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
  *       400: { $ref: '#/components/responses/Invalido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
@@ -82,6 +84,8 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
  *         schema: { type: integer, minimum: 1 }
  *     responses:
  *       204: { description: Devolución registrada }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), async (req, res) => {

@@ -50,10 +50,21 @@ corresponde a un superusuario. El `search_path` de todos los pools es
 | `DELETE /libros/{isbn}` | Bibliotecario | Llama `desactivar_libro` |
 | `POST /prestamos` | Bibliotecario | Llama `registrar_prestamo(documento, isbn)` |
 | `POST /prestamos/{id}/devolucion` | Bibliotecario | Llama `registrar_devolucion(id)` |
+| `GET /reportes/top-prestados`, `/top-lectores`, `/morosos`, `/notificacion-mora` | Auditor | Consulta las vistas `top_prestados`, `top_lectores`, `morosos` y `notificacion_mora` |
+| `POST /reportes/refrescar` | Auditor | Llama `refrescar_reporte()` |
+| `POST /personal` | Administrador | Llama `crear_personal(...)`; la contraseña llega ya hasheada con bcrypt |
+| `PUT /personal/{documento}` | Administrador | Llama `editar_personal(documento, ...)` |
+| `DELETE /personal/{documento}` | Administrador | Llama `desactivar_personal(documento)` (inactiva, no borra) |
+| `PATCH /personal/{documento}/activar` | Administrador | Llama `activar_personal(documento)` |
 
 Las rutas no insertan ni actualizan directamente las tablas protegidas. La
 base asigna el ejemplar al registrar un préstamo y aplica sus reglas de
 negocio.
+
+El administrador no tiene rutas de lectura de personal: la sección 4 de
+`programacion.sql` no incluye una rutina de consulta y el rol
+`biblioteca_administrador` no tiene `SELECT` sobre las tablas. `GET /personal`
+se agregará cuando exista esa rutina con su `GRANT` correspondiente.
 
 ## Configuración de desarrollo
 
