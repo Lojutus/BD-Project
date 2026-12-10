@@ -112,3 +112,8 @@ que provenga del procedimiento o de un INSERT directo.
 libro.ejemplares_disponibles ante cualquier cambio en prestamo o ejemplar
 (INSERT, DELETE o UPDATE de columnas relevantes), contando ejemplares activos
 que no tengan préstamo abierto.
+
+# Nota
+Si desea correr todos los archivos .sql de init ejecuta
+
+docker compose exec -T postgres sh -c 'for f in /init/*.sql; do [ -f "$f" ] && psql -U biblioteca -d biblioteca -v ON_ERROR_STOP=1 -f "$f"; done'

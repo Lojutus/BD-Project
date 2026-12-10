@@ -14,7 +14,7 @@ export const rutasLibros = Router();
  * /libros:
  *   get:
  *     tags: [Libros]
- *     summary: Consultar el catálogo
+ *     summary: Consultar el catálogo activo
  *     description: Libros activos y disponibilidad. Perfiles lector y bibliotecario.
  *     parameters:
  *       - in: query
@@ -43,6 +43,76 @@ rutasLibros.get('/libros', requiere('lector', 'bibliotecario'), async (req, res)
   res.json(rows);
 });
 
+
+/**
+ * @openapi
+ * /libros/gestion:
+ *   get:
+ *     tags: [Libros]
+ *     summary: Consultar todos los libros para gestión
+ *     description: Libros activos e inactivos con su disponibilidad. Perfil bibliotecario.
+ *     responses:
+ *       200:
+ *         description: Lista de libros, incluidos los inactivos
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   isbn: { type: string, example: '9780307474728' }
+ *                   titulo: { type: string }
+ *                   autor: { type: string }
+ *                   categoria: { type: string }
+ *                   anio_publicacion: { type: integer }
+ *                   ejemplares_disponibles: { type: integer }
+ *                   activo: { type: boolean }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ */
+rutasLibros.get('/libros/gestion', requiere('bibliotecario'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM listar_libros()');
+  res.json(rows);
+});
+
+/**
+ * @openapi
+ * /libros:
+ *   post:
+ *     tags: [Libros]
+ *     summary: Crear un libro
+ *     description: El libro queda activo y sin ejemplares. Perfil bibliotecario.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [isbn, titulo, autor]
+ *             properties:
+ *               isbn: { type: string, example: '9780307474728' }
+ *               titulo: { type: string, example: Ficciones }
+ *               autor: { type: string, example: Jorge Luis Borges }
+ *               categoria: { type: string, example: Cuento }
+ *               anio_publicacion: { type: integer, example: 1944 }
+ *     responses:
+ *       201: { description: Libro creado }
+ *       400: { $ref: '#/components/responses/Invalido' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ */
+rutasLibros.post('/libros', requiere('bibliotecario'), async (req, res) => {
+  const { isbn, titulo, autor, categoria, anio_publicacion } = req.body ?? {};
+  if (!isbn || !titulo || !autor) {
+    return res.status(400).json({ error: 'Se requieren isbn, titulo y autor' });
+  }
+  await req.db.query(
+    'CALL crear_libro($1, $2, $3, $4, $5)',
+    [isbn, titulo, autor, categoria ?? null, anio_publicacion ?? null]);
+  res.status(201).end();
+});
 /**
  * @openapi
  * /libros/{isbn}:
@@ -66,7 +136,44 @@ rutasLibros.get('/libros/:isbn', requiere('lector', 'bibliotecario'), async (req
   }
   res.json(rows[0]);
 });
-
+/**
+ * @openapi
+ * /libros/{isbn}:
+ *   put:
+ *     tags: [Libros]
+ *     summary: Editar un libro
+ *     description: Llama al procedimiento editar_libro. No cambia el ISBN ni el estado activo. Perfil bibliotecario.
+ *     parameters:
+ *       - $ref: '#/components/parameters/Isbn'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [titulo, autor]
+ *             properties:
+ *               titulo: { type: string, example: Ficciones }
+ *               autor: { type: string, example: Jorge Luis Borges }
+ *               categoria: { type: string, example: Cuento }
+ *               anio_publicacion: { type: integer, example: 1944 }
+ *     responses:
+ *       204: { description: Libro actualizado }
+ *       400: { $ref: '#/components/responses/Invalido' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ */
+rutasLibros.put('/libros/:isbn', requiere('bibliotecario'), async (req, res) => {
+  const { titulo, autor, categoria, anio_publicacion } = req.body ?? {};
+  if (!titulo || !autor) {
+    return res.status(400).json({ error: 'Se requieren titulo y autor' });
+  }
+  await req.db.query(
+    'CALL editar_libro($1, $2, $3, $4, $5)',
+    [req.params.isbn, titulo, autor, categoria ?? null, anio_publicacion ?? null]);
+  res.status(204).end();
+});
 /**
  * @openapi
  * /libros/{isbn}:
@@ -86,3 +193,25 @@ rutasLibros.delete('/libros/:isbn', requiere('bibliotecario'), async (req, res) 
   await req.db.query('CALL desactivar_libro($1)', [req.params.isbn]);
   res.status(204).end();
 });
+/**
+ * @openapi
+ * /libros/{isbn}/activar:
+ *   patch:
+ *     tags: [Libros]
+ *     summary: Activar un libro
+ *     description: >
+ *       Llama al procedimiento activar_libro. El libro vuelve a aparecer en el
+ *       catálogo. Perfil bibliotecario.
+ *     parameters:
+ *       - $ref: '#/components/parameters/Isbn'
+ *     responses:
+ *       204: { description: Libro activado }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ */
+rutasLibros.patch('/libros/:isbn/activar', requiere('bibliotecario'), async (req, res) => {
+  await req.db.query('CALL activar_libro($1)', [req.params.isbn]);
+  res.status(204).end();
+});
+

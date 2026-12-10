@@ -1,0 +1,9 @@
+$kind: http-request
+url: http://localhost:3000/login
+method: POST
+headers:
+  x-lax-key: LAX_API_KEY_TRYHARD_SMART_1907
+body:
+  type: json
+  content: '{ "correo": "juan@test.com", "contrasena": "biblioteca2026" }'
+order: 1000
