@@ -1,5 +1,5 @@
 $kind: http-request
-url: http://localhost:3000/libros
+url: http://localhost:3000/libros/gestion
 method: GET
 body:
   type: json
@@ -7,5 +7,5 @@ body:
 auth:
   type: bearer
   credentials:
-    token: 113e984e-75c0-451a-953e-3e8cc6a16f6a
+    token: d0bd3656-b56f-42f4-a6dd-c1b22fc9ad15
 order: 8000
