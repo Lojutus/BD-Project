@@ -780,6 +780,24 @@ CALL obtener_lector('2000000204', NULL, NULL, NULL, NULL, NULL, NULL);
 ROLLBACK;
 
 
+-- 9.10 [DEBE PASAR] listar_lectores incluye inactivos y excluye personal.
+-- No devuelve la columna de contrasena.
+SELECT count(*) AS lectores_semilla FROM listar_lectores(); -- 7
+BEGIN;
+CALL crear_lector('2000000205', 'Ines', 'Prueba',
+                  'ines.listar@test.com', '3000000205',
+                  '$2b$10$hashdeprueba');
+CALL desactivar_lector('2000000205');
+CALL crear_personal('2000000206', 'Personal', 'Prueba',
+                    'personal.listar@test.com', '3000000206',
+                    '$2b$10$hashdeprueba', 'Bibliotecario');
+SELECT documento, nombres, apellidos, correo, telefono, activo
+FROM listar_lectores()
+WHERE documento IN ('2000000205', '2000000206')
+ORDER BY documento;
+-- Solo aparece 2000000205, con activo = f; no hay columna de contrasena.
+ROLLBACK;
+
 -- ============================================================================
 -- 10. PRUEBAS DEL PROCEDIMIENTO editar_lector
 -- ============================================================================
@@ -1220,7 +1238,7 @@ BEGIN
         FROM pg_proc
         WHERE pronamespace = 'biblioteca'::regnamespace
           AND prosecdef
-    ) <> 29 THEN
+    ) <> 30 THEN
         RAISE EXCEPTION 'La cantidad de rutinas SECURITY DEFINER no coincide con la configuración esperada.';
     END IF;
 END;

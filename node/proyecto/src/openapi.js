@@ -47,92 +47,15 @@ export const especificacion = swaggerJSDoc({
         },
         Documento: {
           in: 'path', name: 'documento', required: true,
-          schema: { type: 'string', pattern: '^[0-9]{8,10}$' }, example: '2000000102',
+          schema: { type: 'string', pattern: '^[0-9]{8,10}$' },
+          examples: {
+            lector: { summary: 'Lector de prueba', value: '1000000001' },
+            personal: { summary: 'Bibliotecario de prueba', value: '1000000008' },
+          },
         },
       },
       schemas: {
         Error: error,
-        LibroCatalogo: {
-          type: 'object',
-          properties: {
-            isbn: { type: 'string' },
-            titulo: { type: 'string' },
-            autor: { type: 'string' },
-            categoria: { type: 'string' },
-            anio_publicacion: { type: 'integer' },
-            ejemplares_disponibles: { type: 'integer' },
-          },
-        },
-        HistorialPrestamo: {
-          type: 'object',
-          properties: {
-            id_prestamo: { type: 'integer' },
-            isbn: { type: 'string' },
-            titulo: { type: 'string' },
-            numero_ejemplar: { type: 'integer' },
-            fecha_inicio: { type: 'string', format: 'date' },
-            fecha_limite: { type: 'string', format: 'date' },
-            fecha_devolucion: { type: 'string', format: 'date', nullable: true },
-            estado: { type: 'string', enum: ['Devuelto', 'En mora', 'Activo'] },
-          },
-        },
-        Personal: {
-          type: 'object',
-          properties: {
-            documento: { type: 'string' },
-            nombres: { type: 'string' },
-            apellidos: { type: 'string' },
-            correo: { type: 'string', format: 'email' },
-            telefono: { type: 'string' },
-            tipo_usuario: { type: 'string', enum: ['Bibliotecario', 'Auditor'] },
-            activo: { type: 'boolean' },
-          },
-        },
-        TopPrestado: {
-          type: 'object',
-          properties: {
-            isbn: { type: 'string' },
-            titulo: { type: 'string' },
-            num_prestamos: { type: 'string' },
-          },
-        },
-        TopLector: {
-          type: 'object',
-          properties: {
-            documento: { type: 'string' },
-            nombres: { type: 'string' },
-            apellidos: { type: 'string' },
-            correo: { type: 'string', format: 'email' },
-            libros_leidos: { type: 'string' },
-          },
-        },
-        Moroso: {
-          type: 'object',
-          properties: {
-            documento: { type: 'string' },
-            nombres: { type: 'string' },
-            apellidos: { type: 'string' },
-            correo: { type: 'string', format: 'email' },
-            prestamos_en_mora: { type: 'string' },
-            max_dias_mora: { type: 'integer' },
-          },
-        },
-        NotificacionMora: {
-          type: 'object',
-          properties: {
-            id_prestamo: { type: 'integer' },
-            documento: { type: 'string' },
-            nombres: { type: 'string' },
-            apellidos: { type: 'string' },
-            correo: { type: 'string', format: 'email' },
-            telefono: { type: 'string' },
-            isbn: { type: 'string' },
-            titulo: { type: 'string' },
-            numero_ejemplar: { type: 'integer' },
-            fecha_limite: { type: 'string', format: 'date' },
-            dias_mora: { type: 'integer' },
-          },
-        },
       },
       responses: {
         Invalido: respuesta('Datos inválidos (400)'),

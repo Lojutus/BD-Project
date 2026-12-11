@@ -10,6 +10,7 @@ SET search_path TO Biblioteca;
 SET ROLE biblioteca_lector;
 SELECT * FROM catalogo;                                                        -- pasa
 SELECT * FROM historial_lector('1000000007');                                 -- pasa
+SELECT * FROM listar_lectores();                                               -- falla: permiso
 SELECT * FROM libro;                                                           -- falla: permiso
 SELECT * FROM morosos;                                                         -- falla: permiso
 CALL registrar_prestamo('1000000007', '9784444444444');                       -- falla: permiso
@@ -21,6 +22,7 @@ RESET ROLE;
 -- Bibliotecario: catálogo, préstamos/devoluciones y gestión operativa.
 SET ROLE biblioteca_bibliotecario;
 SELECT * FROM catalogo;                                                        -- pasa
+SELECT * FROM listar_lectores();                                               -- pasa; sin contrasenas
 SELECT * FROM listar_personal();                                               -- falla: permiso
 BEGIN;
 CALL crear_lector('2000000104', 'Prueba', 'Lector', 'prueba.obtener@test.com',
@@ -77,6 +79,7 @@ CALL desactivar_personal('2000000103');                                       --
 CALL activar_personal('2000000103');                                          -- pasa
 SELECT * FROM listar_personal();                                              -- pasa; sin contrasena
 SELECT * FROM obtener_personal('2000000102');                                 -- pasa; solo esa cuenta
+SELECT * FROM listar_lectores();                                               -- falla: permiso
 ROLLBACK;
 SELECT * FROM usuario;                                                        -- falla: permiso
 CALL editar_personal('1000000001', 'Juan', 'Perez',
@@ -93,6 +96,7 @@ SELECT * FROM top_prestados;                                                   -
 SELECT * FROM top_lectores;                                                    -- pasa
 SELECT * FROM morosos;                                                         -- pasa
 SELECT * FROM notificacion_mora;                                               -- pasa
+SELECT * FROM listar_lectores();                                               -- falla: permiso
 SELECT refrescar_reporte();                                                    -- pasa
 SELECT * FROM prestamo;                                                        -- falla: permiso
 CALL registrar_devolucion(12);                                                -- falla: permiso

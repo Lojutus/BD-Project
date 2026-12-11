@@ -18,7 +18,12 @@ export const rutasReportes = Router();
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/TopPrestado' }
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   isbn: { type: string }
+ *                   titulo: { type: string }
+ *                   num_prestamos: { type: string }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
@@ -41,7 +46,14 @@ rutasReportes.get('/reportes/top-prestados', requiere('auditor'), async (req, re
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/TopLector' }
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   documento: { type: string }
+ *                   nombres: { type: string }
+ *                   apellidos: { type: string }
+ *                   correo: { type: string, format: email }
+ *                   libros_leidos: { type: string }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
@@ -64,7 +76,15 @@ rutasReportes.get('/reportes/top-lectores', requiere('auditor'), async (req, res
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/Moroso' }
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   documento: { type: string }
+ *                   nombres: { type: string }
+ *                   apellidos: { type: string }
+ *                   correo: { type: string, format: email }
+ *                   prestamos_en_mora: { type: string }
+ *                   max_dias_mora: { type: integer }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
@@ -87,7 +107,20 @@ rutasReportes.get('/reportes/morosos', requiere('auditor'), async (req, res) => 
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/NotificacionMora' }
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   id_prestamo: { type: integer }
+ *                   documento: { type: string }
+ *                   nombres: { type: string }
+ *                   apellidos: { type: string }
+ *                   correo: { type: string, format: email }
+ *                   telefono: { type: string }
+ *                   isbn: { type: string }
+ *                   titulo: { type: string }
+ *                   numero_ejemplar: { type: integer }
+ *                   fecha_limite: { type: string, format: date }
+ *                   dias_mora: { type: integer }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */

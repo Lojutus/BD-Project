@@ -1047,6 +1047,28 @@ $$;
 -- en cuenta ni en usuario).
 -- ============================================================================
 
+-- Lista todos los lectores, incluidos los inactivos, sin exponer contraseñas.
+CREATE OR REPLACE FUNCTION listar_lectores()
+RETURNS TABLE (
+    documento varchar,
+    nombres varchar,
+    apellidos varchar,
+    correo varchar,
+    telefono varchar,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT c.documento, c.nombres, c.apellidos, c.correo, c.telefono, u.activo
+    FROM cuenta c
+    JOIN usuario u ON u.documento_usuario = c.documento
+    WHERE u.tipo_usuario = 'Lector'
+    ORDER BY c.apellidos, c.nombres, c.documento;
+$$;
+
 -- ----------------------------------------------------------------------------
 -- Procedimiento: crear_lector                          
 -- Registra un lector nuevo (tipo_usuario = 'Lector' fijo, activo = true).

@@ -21,7 +21,17 @@ export const rutasPrestamos = Router();
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/HistorialPrestamo' }
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   id_prestamo: { type: integer }
+ *                   isbn: { type: string }
+ *                   titulo: { type: string }
+ *                   numero_ejemplar: { type: integer }
+ *                   fecha_inicio: { type: string, format: date }
+ *                   fecha_limite: { type: string, format: date }
+ *                   fecha_devolucion: { type: string, format: date, nullable: true }
+ *                   estado: { type: string, enum: [Devuelto, En mora, Activo] }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
@@ -44,6 +54,9 @@ rutasPrestamos.get('/prestamos/mis', requiere('lector'), async (req, res) => {
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             documento: '1000000003'
+ *             isbn: '9786666666666'
  *           schema:
  *             type: object
  *             required: [documento, isbn]
@@ -80,6 +93,7 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
  *         name: id
  *         required: true
  *         schema: { type: integer, minimum: 1 }
+ *         example: 7
  *     responses:
  *       204: { description: Devolución registrada }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }

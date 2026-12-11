@@ -1,7 +1,0 @@
-$kind: http-request
-url: http://localhost:3000/login
-method: POST
-body:
-  type: json
-  content: '{ "correo": "bibliotecario@test.com", "contrasena": "biblioteca2026" }'
-order: 1000

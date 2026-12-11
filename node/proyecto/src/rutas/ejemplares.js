@@ -120,6 +120,10 @@ rutasEjemplares.get('/ejemplares/:isbn/:numero', requiere('bibliotecario'), asyn
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             isbn: '9786666666666'
+ *             numero_ejemplar: 5
+ *             estado_ejemplar: 10
  *           schema:
  *             type: object
  *             required: [isbn, numero_ejemplar]
@@ -180,6 +184,8 @@ rutasEjemplares.post('/ejemplares', requiere('bibliotecario'), async (req, res) 
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             estado_ejemplar: 8
  *           schema:
  *             type: object
  *             required: [estado_ejemplar]

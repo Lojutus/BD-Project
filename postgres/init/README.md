@@ -50,6 +50,7 @@ operaciones realizadas directamente sobre las tablas.
 | `registrar_prestamo(p_documento, p_isbn)` | Procedimiento | `cuenta`, `libro`, `ejemplar`, `prestamo` | — | Punto de entrada de la API para registrar un préstamo: valida existencia de cuenta y libro, ausencia de mora y disponibilidad de ejemplar; crea el préstamo con fecha actual y límite de 14 días. |
 | `registrar_devolucion(p_id_prestamo)` | Procedimiento | `prestamo` | — | Punto de entrada de la API para devolver un préstamo abierto: exige que el préstamo exista y tenga `fecha_devolucion IS NULL`, y establece la fecha de devolución a `CURRENT_DATE`. |
 | `listar_personal()`, `obtener_personal(p_documento)` | Funciones | `cuenta`, `usuario` | — | Consultas protegidas para el administrador; solo muestran bibliotecarios y auditores, omiten contraseñas y permiten ver cuentas inactivas. |
+| `listar_lectores()` | Función | `cuenta`, `usuario` | — | Consulta protegida para el bibliotecario; lista lectores activos e inactivos sin exponer contraseñas. |
 | `obtener_lector(p_documento)` | Procedimiento | `cuenta`, `usuario` | — | Devuelve los datos de un lector sin exponer su contraseña; lanza `P0002` si el documento no corresponde a una cuenta lectora. Los lectores inactivos también se pueden consultar. |
 | `validar_prestamo()` | Función | `prestamo` | — | Función ejecutada por el trigger `prestamo_validar`; completa fechas predeterminadas y rechaza préstamos abiertos de cuentas en mora, libros inactivos o ejemplares inactivos. |
 | `prestamo_validar` | Trigger | `prestamo` | `BEFORE INSERT` | Invoca `validar_prestamo()` en cada inserción: rellena `fecha_inicio` y `fecha_limite` si son `NULL` y permite registros históricos cerrados. |
@@ -79,6 +80,8 @@ existe_libro(p_isbn varchar)
 listar_ejemplares(p_isbn varchar)
 
 obtener_ejemplar(p_isbn varchar, p_numero smallint)
+
+listar_lectores()
 
 registrar_prestamo(p_documento varchar, p_isbn varchar)
 

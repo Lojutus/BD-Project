@@ -47,6 +47,7 @@ corresponde a un superusuario. El `search_path` de todos los pools es
 | `POST /logout` | Público | Descarta el token de sesión |
 | `GET /libros`, `GET /libros/{isbn}` | Lector, bibliotecario | Consulta la vista `catalogo` |
 | `GET /prestamos/mis` | Lector | Llama `historial_lector` con el documento de la sesión |
+| `GET /lectores` | Bibliotecario | Llama `listar_lectores()`; incluye lectores inactivos y no expone contraseñas |
 | `GET /lectores/{documento}` | Bibliotecario | Llama `obtener_lector(documento)` |
 | `GET /reportes/top-prestados`, `/top-lectores`, `/morosos`, `/notificacion-mora` | Auditor | Consulta las vistas de reportes |
 | `POST /reportes/refrescar` | Auditor | Llama `refrescar_reporte()` |

@@ -10,6 +10,22 @@ export const rutasPersonal = Router();
 
 /**
  * @openapi
+ * components:
+ *   schemas:
+ *     Personal:
+ *       type: object
+ *       properties:
+ *         documento: { type: string }
+ *         nombres: { type: string }
+ *         apellidos: { type: string }
+ *         correo: { type: string, format: email }
+ *         telefono: { type: string }
+ *         tipo_usuario: { type: string, enum: [Bibliotecario, Auditor] }
+ *         activo: { type: boolean }
+ */
+
+/**
+ * @openapi
  * /personal:
  *   get:
  *     tags: [Personal]
@@ -72,6 +88,14 @@ rutasPersonal.get('/personal/:documento', requiere('administrador'), async (req,
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             documento: '2000000102'
+ *             nombres: Prueba
+ *             apellidos: Bibliotecario
+ *             correo: prueba.bibliotecario@test.com
+ *             telefono: '3000000102'
+ *             contrasena: biblioteca2026
+ *             tipo_usuario: Bibliotecario
  *           schema:
  *             type: object
  *             required: [documento, nombres, apellidos, correo, telefono, contrasena, tipo_usuario]
@@ -81,8 +105,8 @@ rutasPersonal.get('/personal/:documento', requiere('administrador'), async (req,
  *               apellidos: { type: string, example: Bibliotecario }
  *               correo: { type: string, format: email, example: prueba.bibliotecario@test.com }
  *               telefono: { type: string, example: '3000000102' }
- *               contrasena: { type: string, format: password }
- *               tipo_usuario: { type: string, enum: [Bibliotecario, Auditor] }
+ *               contrasena: { type: string, format: password, example: biblioteca2026 }
+ *               tipo_usuario: { type: string, enum: [Bibliotecario, Auditor], example: Bibliotecario }
  *     responses:
  *       201: { description: Cuenta creada }
  *       400: { $ref: '#/components/responses/Invalido' }
@@ -116,13 +140,18 @@ rutasPersonal.post('/personal', requiere('administrador'), async (req, res) => {
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             nombres: Beatriz
+ *             apellidos: Bibliotecaria
+ *             correo: bibliotecario@test.com
+ *             telefono: '3008888888'
  *           schema:
  *             type: object
  *             properties:
- *               nombres: { type: string }
- *               apellidos: { type: string }
- *               correo: { type: string, format: email }
- *               telefono: { type: string }
+ *               nombres: { type: string, example: Beatriz }
+ *               apellidos: { type: string, example: Bibliotecaria }
+ *               correo: { type: string, format: email, example: bibliotecario@test.com }
+ *               telefono: { type: string, example: '3008888888' }
  *     responses:
  *       200: { description: Cuenta actualizada }
  *       401: { $ref: '#/components/responses/NoAutenticado' }

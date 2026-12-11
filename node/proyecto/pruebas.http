@@ -50,6 +50,17 @@ Authorization: Bearer {{lector.response.body.token}}
 GET {{api}}/lectores/1000000001
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
+### Listar lectores (incluye inactivos, sin contraseñas)
+GET {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [ERROR] Lector sin permisos para listar lectores (403)
+GET {{api}}/lectores
+Authorization: Bearer {{lector.response.body.token}}
+
+### [ERROR] Listar lectores sin token (401)
+GET {{api}}/lectores
+
 ### Registrar un préstamo (la base elige un ejemplar disponible)
 POST {{api}}/prestamos
 Authorization: Bearer {{bibliotecario.response.body.token}}

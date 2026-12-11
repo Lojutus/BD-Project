@@ -10,30 +10,64 @@ export const rutasLectores = Router();
 
 /**
  * @openapi
+ * components:
+ *   schemas:
+ *     Lector:
+ *       type: object
+ *       properties:
+ *         documento: { type: string, example: '1000000001' }
+ *         nombres: { type: string, example: Juan }
+ *         apellidos: { type: string, example: Perez }
+ *         correo: { type: string, format: email, example: juan@test.com }
+ *         telefono: { type: string, example: '3001111111' }
+ *         activo: { type: boolean, example: true }
+ */
+
+/**
+ * @openapi
+ * /lectores:
+ *   get:
+ *     tags: [Lectores]
+ *     summary: Listar todos los lectores
+ *     description: Solo bibliotecario. Incluye lectores activos e inactivos; no expone contraseñas.
+ *     responses:
+ *       200:
+ *         description: Lista de lectores
+ *         content:
+ *           application/json:
+ *             example:
+ *               - documento: '1000000001'
+ *                 nombres: Juan
+ *                 apellidos: Perez
+ *                 correo: juan@test.com
+ *                 telefono: '3001111111'
+ *                 activo: true
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/Lector' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ */
+rutasLectores.get('/lectores', requiere('bibliotecario'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM listar_lectores()');
+  res.json(rows);
+});
+
+/**
+ * @openapi
  * /lectores/{documento}:
  *   get:
  *     tags: [Lectores]
  *     summary: Consultar un lector por documento
  *     description: Solo bibliotecario.
  *     parameters:
- *       - in: path
- *         name: documento
- *         required: true
- *         schema: { type: string }
+ *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       200:
  *         description: Datos del lector
  *         content:
  *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 documento: { type: string }
- *                 nombres: { type: string }
- *                 apellidos: { type: string }
- *                 correo: { type: string, format: email }
- *                 telefono: { type: string }
- *                 activo: { type: boolean }
+ *             schema: { $ref: '#/components/schemas/Lector' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       404: { $ref: '#/components/responses/NoEncontrado' }
@@ -58,16 +92,23 @@ rutasLectores.get('/lectores/:documento', requiere('bibliotecario'), async (req,
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             documento: '1000000011'
+ *             nombres: Laura
+ *             apellidos: Prueba
+ *             correo: laura.prueba@test.com
+ *             telefono: '3000000011'
+ *             contrasena: biblioteca2026
  *           schema:
  *             type: object
  *             required: [documento, nombres, apellidos, correo, contrasena]
  *             properties:
- *               documento: { type: string, example: '1001234567' }
- *               nombres: { type: string, example: Juan }
- *               apellidos: { type: string, example: Pérez }
- *               correo: { type: string, format: email, example: juan@test.com }
- *               telefono: { type: string, example: '3001234567' }
- *               contrasena: { type: string }
+ *               documento: { type: string, example: '1000000011' }
+ *               nombres: { type: string, example: Laura }
+ *               apellidos: { type: string, example: Prueba }
+ *               correo: { type: string, format: email, example: laura.prueba@test.com }
+ *               telefono: { type: string, example: '3000000011' }
+ *               contrasena: { type: string, format: password, example: biblioteca2026 }
  *     responses:
  *       201: { description: Lector creado }
  *       400: { $ref: '#/components/responses/Invalido' }
@@ -98,21 +139,23 @@ rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
  *       Llama al procedimiento editar_lector. Los campos que no se envíen
  *       conservan su valor actual. No cambia la contraseña. Perfil bibliotecario.
  *     parameters:
- *       - in: path
- *         name: documento
- *         required: true
- *         schema: { type: string }
+ *       - $ref: '#/components/parameters/Documento'
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             nombres: Juan
+ *             apellidos: Perez
+ *             correo: juan@test.com
+ *             telefono: '3001111111'
  *           schema:
  *             type: object
  *             properties:
- *               nombres: { type: string }
- *               apellidos: { type: string }
- *               correo: { type: string, format: email }
- *               telefono: { type: string }
+ *               nombres: { type: string, example: Juan }
+ *               apellidos: { type: string, example: Perez }
+ *               correo: { type: string, format: email, example: juan@test.com }
+ *               telefono: { type: string, example: '3001111111' }
  *     responses:
  *       204: { description: Lector actualizado }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
@@ -137,10 +180,7 @@ rutasLectores.put('/lectores/:documento', requiere('bibliotecario'), async (req,
  *       Llama al procedimiento desactivar_lector. No borra la cuenta ni el
  *       historial, y falla si el lector tiene préstamos abiertos. Perfil bibliotecario.
  *     parameters:
- *       - in: path
- *         name: documento
- *         required: true
- *         schema: { type: string }
+ *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       204: { description: Lector inactivado }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
@@ -160,10 +200,7 @@ rutasLectores.delete('/lectores/:documento', requiere('bibliotecario'), async (r
  *     summary: Activar un lector
  *     description: Llama al procedimiento activar_lector. Perfil bibliotecario.
  *     parameters:
- *       - in: path
- *         name: documento
- *         required: true
- *         schema: { type: string }
+ *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       204: { description: Lector activado }
  *       401: { $ref: '#/components/responses/NoAutenticado' }

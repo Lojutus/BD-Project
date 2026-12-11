@@ -26,12 +26,15 @@ export const rutasAuth = Router();
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             correo: juan@test.com
+ *             contrasena: biblioteca2026
  *           schema:
  *             type: object
  *             required: [correo, contrasena]
  *             properties:
  *               correo: { type: string, format: email, example: juan@test.com }
- *               contrasena: { type: string }
+ *               contrasena: { type: string, format: password, example: biblioteca2026 }
  *     responses:
  *       200:
  *         description: Sesión iniciada

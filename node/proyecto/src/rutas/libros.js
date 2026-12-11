@@ -11,6 +11,21 @@ export const rutasLibros = Router();
 
 /**
  * @openapi
+ * components:
+ *   schemas:
+ *     LibroCatalogo:
+ *       type: object
+ *       properties:
+ *         isbn: { type: string }
+ *         titulo: { type: string }
+ *         autor: { type: string }
+ *         categoria: { type: string }
+ *         anio_publicacion: { type: integer }
+ *         ejemplares_disponibles: { type: integer }
+ */
+
+/**
+ * @openapi
  * /libros:
  *   get:
  *     tags: [Libros]
@@ -87,15 +102,21 @@ rutasLibros.get('/libros/gestion', requiere('bibliotecario'), async (req, res) =
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             isbn: '9788888888888'
+ *             titulo: La sombra del viento
+ *             autor: Carlos Ruiz Zafon
+ *             categoria: Ficcion
+ *             anio_publicacion: 2001
  *           schema:
  *             type: object
  *             required: [isbn, titulo, autor]
  *             properties:
- *               isbn: { type: string, example: '9780307474728' }
- *               titulo: { type: string, example: Ficciones }
- *               autor: { type: string, example: Jorge Luis Borges }
+ *               isbn: { type: string, example: '9788888888888' }
+ *               titulo: { type: string, example: La sombra del viento }
+ *               autor: { type: string, example: Carlos Ruiz Zafon }
  *               categoria: { type: string, example: Cuento }
- *               anio_publicacion: { type: integer, example: 1944 }
+ *               anio_publicacion: { type: integer, example: 2001 }
  *     responses:
  *       201: { description: Libro creado }
  *       400: { $ref: '#/components/responses/Invalido' }
@@ -149,6 +170,11 @@ rutasLibros.get('/libros/:isbn', requiere('lector', 'bibliotecario'), async (req
  *       required: true
  *       content:
  *         application/json:
+ *           example:
+ *             titulo: Rayuela
+ *             autor: Julio Cortazar
+ *             categoria: Ficcion
+ *             anio_publicacion: 1963
  *           schema:
  *             type: object
  *             required: [titulo, autor]

@@ -99,6 +99,8 @@ ALTER PROCEDURE Biblioteca.activar_personal(varchar)
 
 ALTER FUNCTION Biblioteca.listar_personal()
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER FUNCTION Biblioteca.listar_lectores()
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER FUNCTION Biblioteca.obtener_personal(varchar)
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER FUNCTION Biblioteca.existe_libro(varchar)
@@ -138,6 +140,7 @@ GRANT EXECUTE ON PROCEDURE Biblioteca.registrar_prestamo(varchar, varchar),
     TO biblioteca_bibliotecario;
 GRANT EXECUTE ON FUNCTION Biblioteca.existe_libro(varchar),
                            Biblioteca.listar_libros(),
+                           Biblioteca.listar_lectores(),
                            Biblioteca.listar_ejemplares(varchar),
                            Biblioteca.obtener_ejemplar(varchar, smallint)
     TO biblioteca_bibliotecario;
