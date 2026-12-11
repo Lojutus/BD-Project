@@ -10,6 +10,7 @@ import { apiReference } from '@scalar/express-api-reference';
 import { rutasAuth } from './auth.js';
 import { rutasLibros } from './rutas/libros.js';
 import { rutasLectores } from './rutas/lectores.js';
+import { rutasEjemplares } from './rutas/ejemplares.js';
 import { rutasPrestamos } from './rutas/prestamos.js';
 import { rutasReportes } from './rutas/reportes.js';
 import { rutasPersonal } from './rutas/personal.js';
@@ -29,8 +30,9 @@ app.use('/docs', apiReference({ url: '/openapi.json' }));
 // Rutas de la API
 app.use(rutasAuth);
 app.use(rutasLibros);
-app.use(rutasPrestamos);
 app.use(rutasLectores);
+app.use(rutasEjemplares);
+app.use(rutasPrestamos);
 app.use(rutasReportes);
 app.use(rutasPersonal);
 
