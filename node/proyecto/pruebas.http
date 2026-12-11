@@ -1,164 +1,508 @@
-# Solicitudes de ejemplo para la API del proyecto Biblioteca.
-# Ejecutar después de iniciar PostgreSQL y Node. Se necesita una cuenta
-# activa en Biblioteca.usuario. Las cuentas semilla usan biblioteca2026.
+# Solicitudes de prueba de la API del proyecto Biblioteca.
+#
+# Cómo usarlo: extensión REST Client de VS Code (humao.rest-client). Con la
+# API y PostgreSQL arriba, primero ejecuta los cuatro "Login" (cada uno guarda
+# su token con # @name) y luego cualquier otra solicitud con "Send Request".
+#
+# El código HTTP esperado está entre paréntesis en el título de cada prueba.
+# Los resultados indicados suponen una base recién creada con los datos de
+# postgres/init/datos-prueba.sql y que el archivo se ejecuta de arriba abajo
+# una sola vez: las pruebas que escriben (altas, bajas, préstamos) cambian el
+# estado, y al repetirlas algunas responden 409/422 en lugar de 201/204.
+#
+# Las cuentas semilla usan la contraseña de desarrollo documentada en el README.
 
 @api = http://localhost:3000
-@isbn = 9786666666666
 @contrasena = biblioteca2026
 
-### Login lector
+# Datos semilla usados por las pruebas
+@isbn = 9786666666666
+@isbnSinPrestamos = 9784444444444
+@lector = 1000000001
+@lectorEnMora = 1000000006
+
+# Datos nuevos que crean las pruebas
+@isbnNuevo = 9789990000001
+@lectorNuevo = 1000000101
+@personalNuevo = 2000000202
+
+# ===========================================================================
+# Sesión
+# ===========================================================================
+
+### [SESIÓN] Login lector (200)
 # @name lector
 POST {{api}}/login
 Content-Type: application/json
 
 {"correo": "juan@test.com", "contrasena": "{{contrasena}}"}
 
-### Login bibliotecario
+### [SESIÓN] Login bibliotecario (200)
 # @name bibliotecario
 POST {{api}}/login
 Content-Type: application/json
 
 {"correo": "bibliotecario@test.com", "contrasena": "{{contrasena}}"}
 
-### Login administrador
+### [SESIÓN] Login administrador (200)
 # @name administrador
 POST {{api}}/login
 Content-Type: application/json
 
 {"correo": "administrador@test.com", "contrasena": "{{contrasena}}"}
 
-### Login auditor
+### [SESIÓN] Login auditor (200)
 # @name auditor
 POST {{api}}/login
 Content-Type: application/json
 
 {"correo": "auditor@test.com", "contrasena": "{{contrasena}}"}
 
-### Catálogo
+### [SESIÓN] Contraseña incorrecta (401)
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "juan@test.com", "contrasena": "incorrecta"}
+
+### [SESIÓN] Faltan datos de login (400)
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "juan@test.com"}
+
+### [SESIÓN] Token inválido (401)
+GET {{api}}/libros
+Authorization: Bearer token-que-no-existe
+
+### [SESIÓN] Ruta inexistente (404)
+GET {{api}}/no-existe
+Authorization: Bearer {{lector.response.body.token}}
+
+# ===========================================================================
+# Libros (catálogo: lector y bibliotecario; gestión: bibliotecario)
+# ===========================================================================
+
+### [LIBROS] Catálogo como lector (200)
 GET {{api}}/libros?q=borges
 Authorization: Bearer {{lector.response.body.token}}
 
-### Consultar un libro activo por ISBN
+### [LIBROS] Catálogo como bibliotecario (200)
+GET {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Consultar un libro activo (200)
 GET {{api}}/libros/{{isbn}}
 Authorization: Bearer {{lector.response.body.token}}
 
-### Historial del lector autenticado
+### [LIBROS] Consultar un libro inexistente (404)
+GET {{api}}/libros/9780000000000
+Authorization: Bearer {{lector.response.body.token}}
+
+### [LIBROS] Gestión: todos los libros, incluidos inactivos (200)
+GET {{api}}/libros/gestion
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Crear un libro (201)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbnNuevo}}", "titulo": "Libro de prueba", "autor": "Autor de prueba", "categoria": "Prueba", "anio_publicacion": 2024}
+
+### [LIBROS] Crear un libro con ISBN repetido (409)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbnNuevo}}", "titulo": "Repetido", "autor": "Autor", "categoria": "Prueba", "anio_publicacion": 2024}
+
+### [LIBROS] Crear un libro sin título (400)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "9789990000002", "autor": "Autor"}
+
+### [LIBROS] Editar un libro (204)
+PUT {{api}}/libros/{{isbnNuevo}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"titulo": "Libro de prueba (2.ª ed.)", "autor": "Autor de prueba", "categoria": "Prueba", "anio_publicacion": 2025}
+
+### [LIBROS] Desactivar un libro (204)
+DELETE {{api}}/libros/{{isbnNuevo}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Desactivar un libro ya inactivo (422)
+DELETE {{api}}/libros/{{isbnNuevo}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Reactivar un libro (204)
+PATCH {{api}}/libros/{{isbnNuevo}}/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Catálogo sin sesión (401)
+GET {{api}}/libros
+
+### [LIBROS] Administrador no consulta el catálogo (403)
+GET {{api}}/libros
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [LIBROS] Lector no crea libros (403)
+POST {{api}}/libros
+Authorization: Bearer {{lector.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "9789990000003", "titulo": "No", "autor": "No"}
+
+### [LIBROS] Auditor no desactiva libros (403)
+DELETE {{api}}/libros/{{isbn}}
+Authorization: Bearer {{auditor.response.body.token}}
+
+# ===========================================================================
+# Ejemplares (solo bibliotecario)
+# En los datos semilla, el ejemplar 2 de {{isbn}} tiene un préstamo abierto.
+# ===========================================================================
+
+### [EJEMPLARES] Listar los ejemplares de un libro (200)
+GET {{api}}/ejemplares?isbn={{isbn}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Consultar uno (200)
+GET {{api}}/ejemplares/{{isbn}}/4
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Alta (201)
+POST {{api}}/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbn}}", "numero_ejemplar": 9, "estado_ejemplar": 10}
+
+### [EJEMPLARES] Alta repetida (409)
+POST {{api}}/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbn}}", "numero_ejemplar": 9}
+
+### [EJEMPLARES] Editar el estado físico (200)
+PUT {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 8}
+
+### [EJEMPLARES] Baja lógica (204)
+DELETE {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Baja de uno ya desactivado (409)
+DELETE {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Editar uno desactivado (422)
+PUT {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 7}
+
+### [EJEMPLARES] Reactivar (200)
+PATCH {{api}}/ejemplares/{{isbn}}/9/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Reactivar uno ya activo (409)
+PATCH {{api}}/ejemplares/{{isbn}}/9/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Baja con préstamo abierto (422)
+DELETE {{api}}/ejemplares/{{isbn}}/2
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Editar con préstamo abierto (422)
+PUT {{api}}/ejemplares/{{isbn}}/2
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 5}
+
+### [EJEMPLARES] Alta en un libro inexistente (404)
+POST {{api}}/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "9780000000000", "numero_ejemplar": 1}
+
+### [EJEMPLARES] Listar los de un libro inexistente (404)
+GET {{api}}/ejemplares?isbn=9780000000000
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Consultar uno inexistente (404)
+GET {{api}}/ejemplares/{{isbn}}/99
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Estado fuera de rango (400)
+PUT {{api}}/ejemplares/{{isbn}}/4
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 11}
+
+### [EJEMPLARES] Sin sesión (401)
+GET {{api}}/ejemplares?isbn={{isbn}}
+
+### [EJEMPLARES] Lector (403)
+GET {{api}}/ejemplares?isbn={{isbn}}
+Authorization: Bearer {{lector.response.body.token}}
+
+### [EJEMPLARES] Administrador (403)
+POST {{api}}/ejemplares
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbn}}", "numero_ejemplar": 10}
+
+### [EJEMPLARES] Auditor (403)
+DELETE {{api}}/ejemplares/{{isbn}}/4
+Authorization: Bearer {{auditor.response.body.token}}
+
+# ===========================================================================
+# Lectores (solo bibliotecario)
+# ===========================================================================
+
+### [LECTORES] Consultar un lector (200)
+GET {{api}}/lectores/{{lector}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Consultar un lector inexistente (404)
+GET {{api}}/lectores/9999999999
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Crear un lector (201)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "{{lectorNuevo}}", "nombres": "Lector", "apellidos": "Prueba", "correo": "lector.prueba@test.com", "telefono": "3000000101", "contrasena": "clave2026"}
+
+### [LECTORES] Crear un lector con documento repetido (409)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "{{lectorNuevo}}", "nombres": "Lector", "apellidos": "Repetido", "correo": "otro.lector@test.com", "telefono": "3000000102", "contrasena": "clave2026"}
+
+### [LECTORES] Crear un lector sin contraseña (400)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000102", "nombres": "Sin", "apellidos": "Clave", "correo": "sin.clave.lector@test.com"}
+
+### [LECTORES] Editar datos de contacto (204)
+PUT {{api}}/lectores/{{lectorNuevo}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"telefono": "3000000199"}
+
+### [LECTORES] Inactivar un lector (204)
+DELETE {{api}}/lectores/{{lectorNuevo}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Reactivar un lector (204)
+PATCH {{api}}/lectores/{{lectorNuevo}}/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Inactivar un lector con préstamos abiertos (422)
+DELETE {{api}}/lectores/{{lectorEnMora}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Sin sesión (401)
+GET {{api}}/lectores/{{lector}}
+
+### [LECTORES] Lector no administra lectores (403)
+GET {{api}}/lectores/{{lector}}
+Authorization: Bearer {{lector.response.body.token}}
+
+### [LECTORES] Administrador no administra lectores (403)
+POST {{api}}/lectores
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000103", "nombres": "No", "apellidos": "No", "correo": "no@test.com", "contrasena": "clave2026"}
+
+# ===========================================================================
+# Préstamos (historial: lector; registro y devolución: bibliotecario)
+# ===========================================================================
+
+### [PRÉSTAMOS] Historial del lector autenticado (200)
 GET {{api}}/prestamos/mis
 Authorization: Bearer {{lector.response.body.token}}
 
-### Consultar un lector por documento
-GET {{api}}/lectores/1000000001
-Authorization: Bearer {{bibliotecario.response.body.token}}
-
-### Registrar un préstamo (la base elige un ejemplar disponible)
+### [PRÉSTAMOS] Registrar un préstamo (201)
 POST {{api}}/prestamos
 Authorization: Bearer {{bibliotecario.response.body.token}}
 Content-Type: application/json
 
-{"documento": "1000000003", "isbn": "{{isbn}}"}
+{"documento": "{{lector}}", "isbn": "{{isbnSinPrestamos}}"}
 
-### Registrar una devolución
-# Reemplazar 1 por el id_prestamo abierto que se desea devolver.
-POST {{api}}/prestamos/1/devolucion
+### [PRÉSTAMOS] Préstamo a un lector en mora (422)
+POST {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "{{lectorEnMora}}", "isbn": "{{isbnSinPrestamos}}"}
+
+### [PRÉSTAMOS] Registrar una devolución (204)
+# El préstamo 7 de los datos semilla está abierto.
+POST {{api}}/prestamos/7/devolucion
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
-### Cerrar sesión
-POST {{api}}/logout
+### [PRÉSTAMOS] Devolver un préstamo ya cerrado (422)
+POST {{api}}/prestamos/7/devolucion
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
-### [AUDITOR] Reportes
+### [PRÉSTAMOS] Historial sin sesión (401)
+GET {{api}}/prestamos/mis
+
+### [PRÉSTAMOS] Bibliotecario no consulta "mis préstamos" (403)
+GET {{api}}/prestamos/mis
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [PRÉSTAMOS] Lector no registra préstamos (403)
+POST {{api}}/prestamos
+Authorization: Bearer {{lector.response.body.token}}
+Content-Type: application/json
+
+{"documento": "{{lector}}", "isbn": "{{isbn}}"}
+
+# ===========================================================================
+# Reportes (solo auditor)
+# ===========================================================================
+
+### [REPORTES] Libros más prestados (200)
 GET {{api}}/reportes/top-prestados
 Authorization: Bearer {{auditor.response.body.token}}
 
-###
+### [REPORTES] Lectores con más libros leídos (200)
 GET {{api}}/reportes/top-lectores
 Authorization: Bearer {{auditor.response.body.token}}
 
-###
+### [REPORTES] Cuentas en mora (200)
 GET {{api}}/reportes/morosos
 Authorization: Bearer {{auditor.response.body.token}}
 
-###
+### [REPORTES] Préstamos en mora (200)
 GET {{api}}/reportes/notificacion-mora
 Authorization: Bearer {{auditor.response.body.token}}
 
-### [AUDITOR] Actualizar vistas materializadas
+### [REPORTES] Actualizar las vistas materializadas (204)
 POST {{api}}/reportes/refrescar
 Authorization: Bearer {{auditor.response.body.token}}
 
-### [ADMINISTRADOR] Crear personal (usa un documento nuevo)
+### [REPORTES] Sin sesión (401)
+GET {{api}}/reportes/morosos
+
+### [REPORTES] Administrador sin acceso (403)
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [REPORTES] Lector sin acceso (403)
+POST {{api}}/reportes/refrescar
+Authorization: Bearer {{lector.response.body.token}}
+
+# ===========================================================================
+# Personal (solo administrador)
+# ===========================================================================
+
+### [PERSONAL] Crear una cuenta de personal (201)
 POST {{api}}/personal
 Authorization: Bearer {{administrador.response.body.token}}
 Content-Type: application/json
 
-{"documento": "2000000202", "nombres": "Prueba", "apellidos": "Bibliotecario", "correo": "prueba.personal@test.com", "telefono": "3000000202", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
+{"documento": "{{personalNuevo}}", "nombres": "Prueba", "apellidos": "Bibliotecario", "correo": "prueba.personal@test.com", "telefono": "3000000202", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
 
-### [ADMINISTRADOR] Listar personal (sin contraseñas)
+### [PERSONAL] Listar personal, sin contraseñas (200)
 GET {{api}}/personal
 Authorization: Bearer {{administrador.response.body.token}}
 
-### [ADMINISTRADOR] Consultar una cuenta de personal
-GET {{api}}/personal/2000000202
+### [PERSONAL] Consultar una cuenta de personal (200)
+GET {{api}}/personal/{{personalNuevo}}
 Authorization: Bearer {{administrador.response.body.token}}
 
-### [ADMINISTRADOR] Editar los datos de contacto
-PUT {{api}}/personal/2000000202
+### [PERSONAL] Editar los datos de contacto (200)
+PUT {{api}}/personal/{{personalNuevo}}
 Authorization: Bearer {{administrador.response.body.token}}
 Content-Type: application/json
 
 {"telefono": "3000000299"}
 
-### [ADMINISTRADOR] Inactivar una cuenta
-DELETE {{api}}/personal/2000000202
+### [PERSONAL] Inactivar una cuenta (204)
+DELETE {{api}}/personal/{{personalNuevo}}
 Authorization: Bearer {{administrador.response.body.token}}
 
-### [ADMINISTRADOR] Reactivar una cuenta
-PATCH {{api}}/personal/2000000202/activar
+### [PERSONAL] Reactivar una cuenta (204)
+PATCH {{api}}/personal/{{personalNuevo}}/activar
 Authorization: Bearer {{administrador.response.body.token}}
 
-### [ERROR] Documento de personal duplicado (409)
+### [PERSONAL] Documento duplicado (409)
 POST {{api}}/personal
 Authorization: Bearer {{administrador.response.body.token}}
 Content-Type: application/json
 
 {"documento": "1000000001", "nombres": "Duplicado", "apellidos": "Prueba", "correo": "nuevo@test.com", "telefono": "3000000203", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
 
-### [ERROR] Correo de personal duplicado (409)
+### [PERSONAL] Correo duplicado (409)
 POST {{api}}/personal
 Authorization: Bearer {{administrador.response.body.token}}
 Content-Type: application/json
 
 {"documento": "2000000203", "nombres": "Duplicado", "apellidos": "Prueba", "correo": "juan@test.com", "telefono": "3000000204", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
 
-### [ERROR] Correo de personal duplicado al editar (409)
-PUT {{api}}/personal/2000000202
+### [PERSONAL] Correo duplicado al editar (409)
+PUT {{api}}/personal/{{personalNuevo}}
 Authorization: Bearer {{administrador.response.body.token}}
 Content-Type: application/json
 
 {"correo": "maria@test.com"}
 
-### [ERROR] Crear personal sin contraseña (400)
+### [PERSONAL] Crear sin contraseña (400)
 POST {{api}}/personal
 Authorization: Bearer {{administrador.response.body.token}}
 Content-Type: application/json
 
 {"documento": "2000000205", "nombres": "Sin", "apellidos": "Clave", "correo": "sin.clave@test.com", "telefono": "3000000205", "tipo_usuario": "Auditor"}
 
-### [ERROR] Documento de personal inexistente (404)
+### [PERSONAL] Documento inexistente (404)
 GET {{api}}/personal/9999999999
 Authorization: Bearer {{administrador.response.body.token}}
 
-### [ERROR] Bibliotecario sin acceso a personal (403)
+### [PERSONAL] Sin sesión (401)
+GET {{api}}/personal
+
+### [PERSONAL] Bibliotecario sin acceso (403)
 GET {{api}}/personal
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
-### [ERROR] Auditor sin acceso a personal (403)
+### [PERSONAL] Auditor sin acceso (403)
 GET {{api}}/personal
 Authorization: Bearer {{auditor.response.body.token}}
 
-### [ERROR] Administrador sin acceso a reportes (403)
-GET {{api}}/reportes/morosos
-Authorization: Bearer {{administrador.response.body.token}}
+### [PERSONAL] Lector sin acceso (403)
+DELETE {{api}}/personal/{{personalNuevo}}
+Authorization: Bearer {{lector.response.body.token}}
 
-### [ERROR] Personal sin token (401)
-GET {{api}}/personal
+# ===========================================================================
+# Cierre de sesión (al final, para no invalidar los tokens de arriba)
+# ===========================================================================
+
+### [SESIÓN] Cerrar sesión (204)
+POST {{api}}/logout
+Authorization: Bearer {{auditor.response.body.token}}
+
+### [SESIÓN] Usar un token después del logout (401)
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{auditor.response.body.token}}
