@@ -15,7 +15,8 @@
 --      - Funciones de solo consulta: LANGUAGE sql STABLE.
 --      - Procedimientos y funciones de trigger: LANGUAGE plpgsql.
 --   5. Mensajes:
---      - Errores de regla de negocio: RAISE EXCEPTION 'Mensaje claro con el valor %', p_param;
+--      - Errores de regla de negocio: usar RAISE EXCEPTION con USING ERRCODE.
+--      - Reglas de negocio usan P0001; duplicados, 23505; datos no encontrados, P0002.
 --      - Confirmaciones útiles en procedimientos: RAISE NOTICE 'Mensaje con datos clave';
 --   6. Reglas activas en este proyecto:
 --      - SÍ: solo cuentas sin mora pueden pedir préstamos nuevos.
@@ -610,33 +611,33 @@ DECLARE
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. El libro debe existir.
     IF NOT existe_libro(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     -- 3. El libro debe estar activo.
     IF NOT libro_activo(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % está desactivado.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % está desactivado.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     -- 4. La cuenta no debe estar en mora.
     IF en_mora(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta con documento % está en mora.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % está en mora.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 5. Debe existir un ejemplar libre.
     v_ejemplar := ejemplar_disponible(p_isbn);
     IF v_ejemplar IS NULL THEN
-        RAISE EXCEPTION 'No hay ejemplares disponibles para el libro con ISBN %.', p_isbn;
+        RAISE EXCEPTION 'No hay ejemplares disponibles para el libro con ISBN %.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     -- 6. La cuenta no debe estar inactiva.
     IF cuenta_inactiva(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta con documento % está inactiva.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % está inactiva.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 7. Insertar el préstamo.
@@ -673,7 +674,7 @@ BEGIN
 
     -- 2. Si no se cerró nada, el préstamo no existe o ya fue devuelto.
     IF v_isbn IS NULL THEN
-        RAISE EXCEPTION 'El préstamo % no existe o ya fue devuelto.', p_id_prestamo;
+        RAISE EXCEPTION 'El préstamo % no existe o ya fue devuelto.', p_id_prestamo USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Devolución registrada: id_prestamo = %, isbn = %, ejemplar = %, fecha = %',
@@ -705,7 +706,7 @@ BEGIN
     NEW.fecha_limite := COALESCE(NEW.fecha_limite, NEW.fecha_inicio + 14);
 
     IF NEW.fecha_devolucion IS NULL AND en_mora(NEW.documento_usuario) THEN
-        RAISE EXCEPTION 'La cuenta con documento % está en mora.', NEW.documento_usuario;
+        RAISE EXCEPTION 'La cuenta con documento % está en mora.', NEW.documento_usuario USING ERRCODE = 'P0001';
     END IF;
 
     IF NEW.fecha_devolucion IS NULL THEN
@@ -716,9 +717,9 @@ BEGIN
         FOR UPDATE;
         IF NOT FOUND THEN
             IF NOT existe_libro(NEW.isbn_libro) THEN
-                RAISE EXCEPTION 'El libro con ISBN % no existe.', NEW.isbn_libro;
+                RAISE EXCEPTION 'El libro con ISBN % no existe.', NEW.isbn_libro USING ERRCODE = 'P0001';
             END IF;
-            RAISE EXCEPTION 'El libro con ISBN % está desactivado.', NEW.isbn_libro;
+            RAISE EXCEPTION 'El libro con ISBN % está desactivado.', NEW.isbn_libro USING ERRCODE = 'P0001';
         END IF;
 
         PERFORM 1
@@ -730,10 +731,10 @@ BEGIN
         IF NOT FOUND THEN
             IF NOT existe_ejemplar(NEW.isbn_libro, NEW.numero_ejemplar) THEN
                 RAISE EXCEPTION 'El ejemplar % del libro % no existe.',
-                    NEW.numero_ejemplar, NEW.isbn_libro;
+                    NEW.numero_ejemplar, NEW.isbn_libro USING ERRCODE = 'P0001';
             END IF;
             RAISE EXCEPTION 'El ejemplar % del libro % está desactivado.',
-                NEW.numero_ejemplar, NEW.isbn_libro;
+                NEW.numero_ejemplar, NEW.isbn_libro USING ERRCODE = 'P0001';
         END IF;
     END IF;
 
@@ -827,17 +828,19 @@ SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     IF p_tipo_usuario IS NULL OR p_tipo_usuario NOT IN ('Bibliotecario', 'Auditor') THEN
-        RAISE EXCEPTION 'Solo se pueden crear cuentas de bibliotecario o auditor.';
+        RAISE EXCEPTION 'Solo se pueden crear cuentas de bibliotecario o auditor.' USING ERRCODE = 'P0001';
     END IF;
 
     -- 1. No debe existir una cuenta con p_documento.
     IF validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento;
+        RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento
+            USING ERRCODE = '23505';
     END IF;
 
     -- 2. No debe existir una cuenta con p_correo.
     IF validacion_cuenta(NULL, p_correo) THEN
-        RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo;
+        RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo
+            USING ERRCODE = '23505';
     END IF;
 
     PERFORM insertar_cuenta(p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
@@ -868,20 +871,21 @@ AS $$
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT es_personal(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento;
+        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. p_correo no debe pertenecer a OTRA cuenta.
     IF NOT validacion_documento_correo(p_documento, p_correo) THEN
-        RAISE EXCEPTION 'El correo % ya pertenece a otra cuenta.', p_correo;
+        RAISE EXCEPTION 'El correo % ya pertenece a otra cuenta.', p_correo
+            USING ERRCODE = '23505';
     END IF;
 
     IF NOT actualizar_contacto(p_documento, p_nombres, p_apellidos, p_correo, p_telefono) THEN
-        RAISE EXCEPTION 'No se pudo editar la cuenta %.', p_documento;
+        RAISE EXCEPTION 'No se pudo editar la cuenta %.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Cuenta editada: %', p_documento;
@@ -903,20 +907,20 @@ AS $$
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT es_personal(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento;
+        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. La cuenta debe estar activa.
     IF NOT cuenta_activa(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT cambiar_estado_usuario(p_documento, false) THEN
-        RAISE EXCEPTION 'No se pudo desactivar la cuenta %.', p_documento;
+        RAISE EXCEPTION 'No se pudo desactivar la cuenta %.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Cuenta desactivada: %', p_documento;
@@ -938,24 +942,74 @@ AS $$
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT es_personal(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento;
+        RAISE EXCEPTION 'La cuenta % no corresponde a personal de biblioteca.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. La cuenta debe estar inactiva.
     IF NOT cuenta_inactiva(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT cambiar_estado_usuario(p_documento, true) THEN
-        RAISE EXCEPTION 'No se pudo activar la cuenta %.', p_documento;
+        RAISE EXCEPTION 'No se pudo activar la cuenta %.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Cuenta activada: %', p_documento;
 END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- Consultas protegidas de personal para el administrador.
+-- No devuelven usuario.contrasena y permiten revisar cuentas inactivas.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION listar_personal()
+RETURNS TABLE (
+    documento varchar,
+    nombres varchar,
+    apellidos varchar,
+    correo varchar,
+    telefono varchar,
+    tipo_usuario varchar,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT c.documento, c.nombres, c.apellidos, c.correo, c.telefono,
+           u.tipo_usuario, u.activo
+    FROM cuenta c
+    JOIN usuario u ON u.documento_usuario = c.documento
+    WHERE es_personal(c.documento)
+    ORDER BY c.apellidos, c.nombres, c.documento;
+$$;
+
+CREATE OR REPLACE FUNCTION obtener_personal(p_documento varchar)
+RETURNS TABLE (
+    documento varchar,
+    nombres varchar,
+    apellidos varchar,
+    correo varchar,
+    telefono varchar,
+    tipo_usuario varchar,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT c.documento, c.nombres, c.apellidos, c.correo, c.telefono,
+           u.tipo_usuario, u.activo
+    FROM cuenta c
+    JOIN usuario u ON u.documento_usuario = c.documento
+    WHERE c.documento = p_documento
+      AND es_personal(c.documento);
 $$;
 
 -- ============================================================================
@@ -986,12 +1040,12 @@ AS $$
 BEGIN
     -- 1. No debe existir una cuenta con p_documento.
     IF validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento;
+        RAISE EXCEPTION 'Ya existe una cuenta con el documento %.', p_documento USING ERRCODE = '23505';
     END IF;
 
     -- 2. No debe existir una cuenta con p_correo.
     IF validacion_cuenta(NULL, p_correo) THEN
-        RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo;
+        RAISE EXCEPTION 'Ya existe una cuenta con el correo %.', p_correo USING ERRCODE = '23505';
     END IF;
 
     PERFORM insertar_cuenta(p_documento, p_nombres, p_apellidos, p_correo, p_telefono);
@@ -1020,16 +1074,16 @@ AS $$
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. p_correo no debe pertenecer a OTRA cuenta.
     IF NOT validacion_documento_correo(p_documento, p_correo) THEN
-        RAISE EXCEPTION 'El correo % ya está en uso por otra cuenta.', p_correo;
+        RAISE EXCEPTION 'El correo % ya está en uso por otra cuenta.', p_correo USING ERRCODE = '23505';
     END IF;
 
     IF NOT actualizar_contacto(p_documento, p_nombres, p_apellidos, p_correo, p_telefono) THEN
-        RAISE EXCEPTION 'No se pudo editar el lector %.', p_documento;
+        RAISE EXCEPTION 'No se pudo editar el lector %.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Lector actualizado: %', p_documento;
@@ -1053,23 +1107,23 @@ DECLARE
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. Debe estar activa.
     IF NOT cuenta_activa(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % ya está inactiva.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 3. No debe tener préstamos abiertos.
     v_abiertos := prestamos_abiertos(p_documento);
     IF v_abiertos > 0 THEN
         RAISE EXCEPTION 'La cuenta con documento % tiene % préstamos abiertos. Debe devolverlos primero.',
-            p_documento, v_abiertos;
+            p_documento, v_abiertos USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT cambiar_estado_usuario(p_documento, false) THEN
-        RAISE EXCEPTION 'No se pudo desactivar el lector %.', p_documento;
+        RAISE EXCEPTION 'No se pudo desactivar el lector %.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Lector desactivado: %', p_documento;
@@ -1091,19 +1145,68 @@ AS $$
 BEGIN
     -- 1. La cuenta debe existir.
     IF NOT validacion_cuenta(p_documento, NULL) THEN
-        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % no existe.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     -- 2. Debe estar inactiva.
     IF NOT cuenta_inactiva(p_documento) THEN
-        RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento;
+        RAISE EXCEPTION 'La cuenta con documento % ya está activa.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT cambiar_estado_usuario(p_documento, true) THEN
-        RAISE EXCEPTION 'No se pudo activar el lector %.', p_documento;
+        RAISE EXCEPTION 'No se pudo activar el lector %.', p_documento USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Lector activado: %', p_documento;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- Procedimiento: obtener_lector
+-- Consulta los datos de un lector sin exponer su contraseña.
+-- Los lectores inactivos también se pueden consultar para gestión.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE obtener_lector(
+    p_documento varchar,
+    OUT documento varchar,
+    OUT nombres varchar,
+    OUT apellidos varchar,
+    OUT correo varchar,
+    OUT telefono varchar,
+    OUT activo boolean
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+BEGIN
+    IF NOT validacion_cuenta(p_documento, NULL) THEN
+        RAISE EXCEPTION 'No existe una cuenta con documento %.', p_documento
+            USING ERRCODE = 'P0002';
+    END IF;
+
+    IF es_personal(p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no es un lector.', p_documento
+            USING ERRCODE = 'P0002';
+    END IF;
+
+    IF NOT cuenta_activa(p_documento) AND NOT cuenta_inactiva(p_documento) THEN
+        RAISE EXCEPTION 'La cuenta con documento % no tiene un usuario asociado.', p_documento
+            USING ERRCODE = 'P0002';
+    END IF;
+
+    -- Lectores inactivos también se consultan; activo se incluye en la salida.
+    SELECT c.documento, c.nombres, c.apellidos, c.correo, c.telefono, u.activo
+    INTO documento, nombres, apellidos, correo, telefono, activo
+    FROM cuenta c
+    JOIN usuario u ON u.documento_usuario = c.documento
+    WHERE c.documento = p_documento
+      AND u.tipo_usuario = 'Lector';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'La cuenta con documento % no es un lector.', p_documento
+            USING ERRCODE = 'P0002';
+    END IF;
 END;
 $$;
 
@@ -1199,19 +1302,19 @@ AS $$
 BEGIN
     PERFORM 1 FROM libro WHERE isbn = p_isbn FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT existe_libro(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT libro_activo(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % ya está desactivado.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % ya está desactivado.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT cambiar_estado_libro(p_isbn, false) THEN
-        RAISE EXCEPTION 'No se pudo desactivar el libro con ISBN %.', p_isbn;
+        RAISE EXCEPTION 'No se pudo desactivar el libro con ISBN %.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Libro desactivado: %', p_isbn;
@@ -1233,19 +1336,19 @@ AS $$
 BEGIN
     PERFORM 1 FROM libro WHERE isbn = p_isbn FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT existe_libro(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF libro_activo(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % ya está activo.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % ya está activo.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT cambiar_estado_libro(p_isbn, true) THEN
-        RAISE EXCEPTION 'No se pudo activar el libro con ISBN %.', p_isbn;
+        RAISE EXCEPTION 'No se pudo activar el libro con ISBN %.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Libro activado: %', p_isbn;
@@ -1269,7 +1372,7 @@ SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     IF existe_libro(p_isbn) THEN
-        RAISE EXCEPTION 'Ya existe un libro con ISBN %.', p_isbn;
+        RAISE EXCEPTION 'Ya existe un libro con ISBN %.', p_isbn USING ERRCODE = '23505';
     END IF;
 
     PERFORM insertar_libro(
@@ -1292,13 +1395,13 @@ SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     IF NOT existe_libro(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT actualizar_libro(
         p_isbn, p_titulo, p_autor, p_categoria, p_anio_publicacion
     ) THEN
-        RAISE EXCEPTION 'No se pudo editar el libro con ISBN %.', p_isbn;
+        RAISE EXCEPTION 'No se pudo editar el libro con ISBN %.', p_isbn USING ERRCODE = 'P0001';
     END IF;
     RAISE NOTICE 'Libro actualizado: %', p_isbn;
 END;
@@ -1318,14 +1421,14 @@ SET search_path = Biblioteca, pg_temp
 AS $$
 BEGIN
     IF NOT existe_libro(p_isbn) THEN
-        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn;
+        RAISE EXCEPTION 'El libro con ISBN % no existe.', p_isbn USING ERRCODE = 'P0001';
     END IF;
     PERFORM 1 FROM libro WHERE isbn = p_isbn AND activo FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'No se puede agregar un ejemplar a un libro desactivado (%).', p_isbn;
+        RAISE EXCEPTION 'No se puede agregar un ejemplar a un libro desactivado (%).', p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF existe_ejemplar(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'Ya existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'Ya existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = '23505';
     END IF;
 
     PERFORM insertar_ejemplar(p_isbn, p_numero, p_estado);
@@ -1349,20 +1452,20 @@ BEGIN
       AND  numero_ejemplar = p_numero
     FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT existe_ejemplar(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF NOT ejemplar_activo(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'El ejemplar % del libro % está desactivado.', p_numero, p_isbn;
+        RAISE EXCEPTION 'El ejemplar % del libro % está desactivado.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF ejemplar_tiene_prestamo_abierto(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'No se puede editar un ejemplar con un préstamo abierto.';
+        RAISE EXCEPTION 'No se puede editar un ejemplar con un préstamo abierto.' USING ERRCODE = 'P0001';
     END IF;
     IF NOT actualizar_ejemplar(p_isbn, p_numero, p_estado) THEN
-        RAISE EXCEPTION 'No se pudo editar el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No se pudo editar el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Ejemplar actualizado: libro %, ejemplar %.', p_isbn, p_numero;
@@ -1384,20 +1487,20 @@ BEGIN
       AND  numero_ejemplar = p_numero
     FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT existe_ejemplar(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF NOT ejemplar_activo(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'El ejemplar % del libro % ya está desactivado.', p_numero, p_isbn;
+        RAISE EXCEPTION 'El ejemplar % del libro % ya está desactivado.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF ejemplar_tiene_prestamo_abierto(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'No se puede desactivar un ejemplar con un préstamo abierto.';
+        RAISE EXCEPTION 'No se puede desactivar un ejemplar con un préstamo abierto.' USING ERRCODE = 'P0001';
     END IF;
     IF NOT cambiar_estado_ejemplar(p_isbn, p_numero, false) THEN
-        RAISE EXCEPTION 'No se pudo desactivar el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No se pudo desactivar el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Ejemplar desactivado: libro %, ejemplar %.', p_isbn, p_numero;
@@ -1419,17 +1522,17 @@ BEGIN
       AND  numero_ejemplar = p_numero
     FOR UPDATE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     IF NOT existe_ejemplar(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No existe el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF ejemplar_activo(p_isbn, p_numero) THEN
-        RAISE EXCEPTION 'El ejemplar % del libro % ya está activo.', p_numero, p_isbn;
+        RAISE EXCEPTION 'El ejemplar % del libro % ya está activo.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
     IF NOT cambiar_estado_ejemplar(p_isbn, p_numero, true) THEN
-        RAISE EXCEPTION 'No se pudo activar el ejemplar % del libro %.', p_numero, p_isbn;
+        RAISE EXCEPTION 'No se pudo activar el ejemplar % del libro %.', p_numero, p_isbn USING ERRCODE = 'P0001';
     END IF;
 
     RAISE NOTICE 'Ejemplar activado: libro %, ejemplar %.', p_isbn, p_numero;

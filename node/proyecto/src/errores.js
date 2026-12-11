@@ -5,6 +5,7 @@
 // cliente entienda. Cada error de PostgreSQL trae un código SQLSTATE de cinco
 // caracteres en err.code (tabla completa: "Appendix A. PostgreSQL Error Codes").
 const porCodigo = {
+  'P0002': [404, 'No existe un lector con ese documento'],            // no_data_found
   '23505': [409, 'Ya existe un registro con ese valor'],              // unique_violation
   '23503': [409, 'El registro se relaciona con otro que no existe o que lo usa'], // foreign_key_violation
   '23514': [400, 'Un valor no cumple una regla de la tabla'],          // check_violation

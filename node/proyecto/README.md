@@ -47,13 +47,23 @@ corresponde a un superusuario. El `search_path` de todos los pools es
 | `POST /logout` | Público | Descarta el token de sesión |
 | `GET /libros`, `GET /libros/{isbn}` | Lector, bibliotecario | Consulta la vista `catalogo` |
 | `GET /prestamos/mis` | Lector | Llama `historial_lector` con el documento de la sesión |
+| `GET /lectores/{documento}` | Bibliotecario | Llama `obtener_lector(documento)` |
+| `GET /reportes/top-prestados`, `/top-lectores`, `/morosos`, `/notificacion-mora` | Auditor | Consulta las vistas de reportes |
+| `POST /reportes/refrescar` | Auditor | Llama `refrescar_reporte()` |
+| `GET /personal` | Administrador | Llama `listar_personal()` |
+| `GET /personal/{documento}` | Administrador | Llama `obtener_personal(documento)` |
+| `POST /personal` | Administrador | Llama `crear_personal(...)`; la contraseña llega hasheada con bcrypt |
+| `PUT /personal/{documento}` | Administrador | Llama `editar_personal(documento, ...)` |
+| `DELETE /personal/{documento}` | Administrador | Llama `desactivar_personal(documento)` |
+| `PATCH /personal/{documento}/activar` | Administrador | Llama `activar_personal(documento)` |
 | `DELETE /libros/{isbn}` | Bibliotecario | Llama `desactivar_libro` |
 | `POST /prestamos` | Bibliotecario | Llama `registrar_prestamo(documento, isbn)` |
 | `POST /prestamos/{id}/devolucion` | Bibliotecario | Llama `registrar_devolucion(id)` |
 
-Las rutas no insertan ni actualizan directamente las tablas protegidas. La
-base asigna el ejemplar al registrar un préstamo y aplica sus reglas de
-negocio.
+Las rutas no leen, insertan ni actualizan directamente las tablas protegidas.
+Las consultas de personal usan funciones `SECURITY DEFINER` que excluyen la
+contraseña y solo conceden `EXECUTE` al administrador. La base asigna el
+ejemplar al registrar un préstamo y aplica sus reglas de negocio.
 
 ## Configuración de desarrollo
 

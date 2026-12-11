@@ -1,90 +1,179 @@
-// Recurso /prestamos: registro y devolución mediante procedimientos de la BD.
+// Recurso /personal: administración de cuentas de bibliotecario y auditor.
 //
-// Las credenciales de bibliotecario solo permiten ejecutar estos procedimientos;
-// la API no consulta ni modifica directamente la tabla prestamo.
+// La API usa consultas protegidas para leer cuentas y procedimientos para
+// modificarlas. El rol administrador no tiene acceso directo a las tablas.
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { requiere } from '../auth.js';
 
-export const rutasPrestamos = Router();
+export const rutasPersonal = Router();
 
 /**
  * @openapi
- * /prestamos/mis:
+ * /personal:
  *   get:
- *     tags: [Préstamos]
- *     summary: Consultar el historial propio
- *     description: Solo lector. El documento se toma de la sesión, no de la solicitud.
+ *     tags: [Personal]
+ *     summary: Listar cuentas de personal
+ *     description: Solo administrador. Las contraseñas no se incluyen.
  *     responses:
  *       200:
- *         description: Historial de préstamos del lector autenticado
+ *         description: Cuentas de bibliotecarios y auditores, incluidas las inactivas
  *         content:
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/HistorialPrestamo' }
+ *               items: { $ref: '#/components/schemas/Personal' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
-rutasPrestamos.get('/prestamos/mis', requiere('lector'), async (req, res) => {
-  const { rows } = await req.db.query(
-    'SELECT * FROM historial_lector($1)', [req.sesion.documento]);
+rutasPersonal.get('/personal', requiere('administrador'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM listar_personal()');
   res.json(rows);
 });
 
 /**
  * @openapi
- * /prestamos:
+ * /personal/{documento}:
+ *   get:
+ *     tags: [Personal]
+ *     summary: Consultar una cuenta de personal
+ *     description: Solo administrador. No devuelve la contraseña.
+ *     parameters:
+ *       - $ref: '#/components/parameters/Documento'
+ *     responses:
+ *       200:
+ *         description: Cuenta de personal
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Personal' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       404: { $ref: '#/components/responses/NoEncontrado' }
+ */
+rutasPersonal.get('/personal/:documento', requiere('administrador'), async (req, res) => {
+  const { rows } = await req.db.query(
+    'SELECT * FROM obtener_personal($1)', [req.params.documento]);
+  if (rows.length === 0) {
+    return res.status(404).json({ error: 'No existe una cuenta de personal con ese documento' });
+  }
+  res.json(rows[0]);
+});
+
+/**
+ * @openapi
+ * /personal:
  *   post:
- *     tags: [Préstamos]
- *     summary: Registrar un préstamo
+ *     tags: [Personal]
+ *     summary: Crear una cuenta de bibliotecario o auditor
  *     description: >
- *       La base asigna un ejemplar disponible y valida las reglas de negocio.
- *       Solo bibliotecario.
+ *       Solo administrador. La contraseña se hashea con bcrypt en la API y
+ *       llega a PostgreSQL ya hasheada.
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [documento, isbn]
+ *             required: [documento, nombres, apellidos, correo, telefono, contrasena, tipo_usuario]
  *             properties:
- *               documento: { type: string, example: '1000000003' }
- *               isbn: { type: string, example: '9786666666666' }
+ *               documento: { type: string, example: '2000000102' }
+ *               nombres: { type: string, example: Prueba }
+ *               apellidos: { type: string, example: Bibliotecario }
+ *               correo: { type: string, format: email, example: prueba.bibliotecario@test.com }
+ *               telefono: { type: string, example: '3000000102' }
+ *               contrasena: { type: string, format: password }
+ *               tipo_usuario: { type: string, enum: [Bibliotecario, Auditor] }
  *     responses:
- *       201:
- *         description: Préstamo registrado; la base asigna el ejemplar.
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 mensaje: { type: string }
+ *       201: { description: Cuenta creada }
  *       400: { $ref: '#/components/responses/Invalido' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       409: { $ref: '#/components/responses/Conflicto' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
-rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) => {
-  const { documento, isbn } = req.body ?? {};
-  await req.db.query('CALL registrar_prestamo($1, $2)', [documento, isbn]);
-  res.status(201).json({ mensaje: 'Préstamo registrado' });
+rutasPersonal.post('/personal', requiere('administrador'), async (req, res) => {
+  const { documento, nombres, apellidos, correo, telefono, contrasena, tipo_usuario } = req.body ?? {};
+  if (typeof contrasena !== 'string' || contrasena === '') {
+    return res.status(400).json({ error: 'Se requiere la contraseña inicial del personal' });
+  }
+  const hash = await bcrypt.hash(contrasena, 10);
+  await req.db.query(
+    'CALL crear_personal($1, $2, $3, $4, $5, $6, $7)',
+    [documento, nombres, apellidos, correo, telefono, hash, tipo_usuario]);
+  res.status(201).json({ mensaje: 'Cuenta de personal creada' });
 });
 
 /**
  * @openapi
- * /prestamos/{id}/devolucion:
- *   post:
- *     tags: [Préstamos]
- *     summary: Registrar la devolución de un préstamo
- *     description: Solo bibliotecario. La base valida que el préstamo exista y siga abierto.
+ * /personal/{documento}:
+ *   put:
+ *     tags: [Personal]
+ *     summary: Actualizar los datos de contacto de una cuenta de personal
+ *     description: Solo administrador. Los campos ausentes conservan su valor actual.
  *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: integer, minimum: 1 }
+ *       - $ref: '#/components/parameters/Documento'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               nombres: { type: string }
+ *               apellidos: { type: string }
+ *               correo: { type: string, format: email }
+ *               telefono: { type: string }
  *     responses:
- *       204: { description: Devolución registrada }
+ *       200: { description: Cuenta actualizada }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       409: { $ref: '#/components/responses/Conflicto' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
-rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL registrar_devolucion($1)', [req.params.id]);
+rutasPersonal.put('/personal/:documento', requiere('administrador'), async (req, res) => {
+  const { nombres, apellidos, correo, telefono } = req.body ?? {};
+  await req.db.query(
+    'CALL editar_personal($1, $2, $3, $4, $5)',
+    [req.params.documento, nombres ?? null, apellidos ?? null, correo ?? null, telefono ?? null]);
+  res.json({ mensaje: 'Datos de la cuenta actualizados' });
+});
+
+/**
+ * @openapi
+ * /personal/{documento}:
+ *   delete:
+ *     tags: [Personal]
+ *     summary: Inactivar una cuenta de personal
+ *     description: Solo administrador. Inactiva la cuenta sin borrar sus datos.
+ *     parameters:
+ *       - $ref: '#/components/parameters/Documento'
+ *     responses:
+ *       204: { description: Cuenta inactivada }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ */
+rutasPersonal.delete('/personal/:documento', requiere('administrador'), async (req, res) => {
+  await req.db.query('CALL desactivar_personal($1)', [req.params.documento]);
+  res.status(204).end();
+});
+
+/**
+ * @openapi
+ * /personal/{documento}/activar:
+ *   patch:
+ *     tags: [Personal]
+ *     summary: Reactivar una cuenta de personal inactiva
+ *     description: Solo administrador.
+ *     parameters:
+ *       - $ref: '#/components/parameters/Documento'
+ *     responses:
+ *       204: { description: Cuenta reactivada }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ */
+rutasPersonal.patch('/personal/:documento/activar', requiere('administrador'), async (req, res) => {
+  await req.db.query('CALL activar_personal($1)', [req.params.documento]);
   res.status(204).end();
 });

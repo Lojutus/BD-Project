@@ -46,6 +46,10 @@ Authorization: Bearer {{lector.response.body.token}}
 GET {{api}}/prestamos/mis
 Authorization: Bearer {{lector.response.body.token}}
 
+### Consultar un lector por documento
+GET {{api}}/lectores/1000000001
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
 ### Registrar un préstamo (la base elige un ejemplar disponible)
 POST {{api}}/prestamos
 Authorization: Bearer {{bibliotecario.response.body.token}}
@@ -61,3 +65,100 @@ Authorization: Bearer {{bibliotecario.response.body.token}}
 ### Cerrar sesión
 POST {{api}}/logout
 Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [AUDITOR] Reportes
+GET {{api}}/reportes/top-prestados
+Authorization: Bearer {{auditor.response.body.token}}
+
+###
+GET {{api}}/reportes/top-lectores
+Authorization: Bearer {{auditor.response.body.token}}
+
+###
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{auditor.response.body.token}}
+
+###
+GET {{api}}/reportes/notificacion-mora
+Authorization: Bearer {{auditor.response.body.token}}
+
+### [AUDITOR] Actualizar vistas materializadas
+POST {{api}}/reportes/refrescar
+Authorization: Bearer {{auditor.response.body.token}}
+
+### [ADMINISTRADOR] Crear personal (usa un documento nuevo)
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"documento": "2000000202", "nombres": "Prueba", "apellidos": "Bibliotecario", "correo": "prueba.personal@test.com", "telefono": "3000000202", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
+
+### [ADMINISTRADOR] Listar personal (sin contraseñas)
+GET {{api}}/personal
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [ADMINISTRADOR] Consultar una cuenta de personal
+GET {{api}}/personal/2000000202
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [ADMINISTRADOR] Editar los datos de contacto
+PUT {{api}}/personal/2000000202
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"telefono": "3000000299"}
+
+### [ADMINISTRADOR] Inactivar una cuenta
+DELETE {{api}}/personal/2000000202
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [ADMINISTRADOR] Reactivar una cuenta
+PATCH {{api}}/personal/2000000202/activar
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [ERROR] Documento de personal duplicado (409)
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000001", "nombres": "Duplicado", "apellidos": "Prueba", "correo": "nuevo@test.com", "telefono": "3000000203", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
+
+### [ERROR] Correo de personal duplicado (409)
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"documento": "2000000203", "nombres": "Duplicado", "apellidos": "Prueba", "correo": "juan@test.com", "telefono": "3000000204", "contrasena": "clave2026", "tipo_usuario": "Bibliotecario"}
+
+### [ERROR] Correo de personal duplicado al editar (409)
+PUT {{api}}/personal/2000000202
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"correo": "maria@test.com"}
+
+### [ERROR] Crear personal sin contraseña (400)
+POST {{api}}/personal
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"documento": "2000000205", "nombres": "Sin", "apellidos": "Clave", "correo": "sin.clave@test.com", "telefono": "3000000205", "tipo_usuario": "Auditor"}
+
+### [ERROR] Documento de personal inexistente (404)
+GET {{api}}/personal/9999999999
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [ERROR] Bibliotecario sin acceso a personal (403)
+GET {{api}}/personal
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [ERROR] Auditor sin acceso a personal (403)
+GET {{api}}/personal
+Authorization: Bearer {{auditor.response.body.token}}
+
+### [ERROR] Administrador sin acceso a reportes (403)
+GET {{api}}/reportes/morosos
+Authorization: Bearer {{administrador.response.body.token}}
+
+### [ERROR] Personal sin token (401)
+GET {{api}}/personal

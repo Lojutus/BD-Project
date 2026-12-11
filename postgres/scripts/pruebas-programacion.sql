@@ -425,6 +425,17 @@ CALL desactivar_libro('9790000000000');
 CALL activar_libro('9790000000000');
 ROLLBACK;
 
+-- 5.7 [DEBE FALLAR] ISBN o ejemplar duplicado
+-- Resultado esperado: ambas llamadas lanzan SQLSTATE 23505.
+BEGIN;
+CALL crear_libro('9781111111111', 'Libro duplicado', 'Autor de prueba',
+                 'Pruebas', 2026::smallint);
+ROLLBACK;
+
+BEGIN;
+CALL crear_ejemplar('9781111111111', 1::smallint);
+ROLLBACK;
+
 
 -- ============================================================================
 -- HITO 5: ROLES Y PERMISOS (secciones 6 a 16)
@@ -447,14 +458,14 @@ ROLLBACK;
 
 -- 6.1 [DEBE FALLAR] Documento ya existente (Responsable: Jose)
 -- Resultado esperado: ERROR indicando que ya existe una cuenta con el
--- documento 1000000001.
+-- documento 1000000001 (SQLSTATE 23505).
 BEGIN;
 CALL crear_personal('1000000001', 'Laura', 'Rojas', 'laura@test.com', '3101111111', '$2b$10$hashdeprueba', 'Bibliotecario');
 ROLLBACK;
 
 -- 6.2 [DEBE FALLAR] Correo ya existente (Responsable: Jose)
 -- Resultado esperado: ERROR indicando que ya existe una cuenta con el correo
--- juan@test.com.
+-- juan@test.com (SQLSTATE 23505).
 BEGIN;
 CALL crear_personal('2000000001', 'Laura', 'Rojas', 'juan@test.com', '3101111111', '$2b$10$hashdeprueba', 'Bibliotecario');
 ROLLBACK;
@@ -494,6 +505,22 @@ WHERE  c.documento = '2000000002';
 -- 2000000002 | Mario | Pardo | Auditor | t
 ROLLBACK;
 
+-- 6.7 [DEBE PASAR] Consultar personal sin exponer contrasenas
+BEGIN;
+CALL crear_personal('2000000001', 'Laura', 'Rojas', 'laura@test.com',
+                    '3101111111', '$2b$10$hashdeprueba', 'Bibliotecario');
+SELECT * FROM listar_personal() WHERE documento = '2000000001';
+SELECT * FROM obtener_personal('2000000001');
+ROLLBACK;
+
+-- 6.8 [DEBE PASAR] Documento que no es personal
+-- Resultado esperado: 0 filas.
+BEGIN;
+INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario)
+VALUES ('1000000001', '$2b$10$hashdeprueba', 'Lector');
+SELECT * FROM obtener_personal('1000000001');
+ROLLBACK;
+
 
 -- ============================================================================
 -- 7. PRUEBAS DEL PROCEDIMIENTO editar_personal             Responsable: Jose
@@ -508,7 +535,7 @@ ROLLBACK;
 -- 7.2 [DEBE FALLAR] Correo que pertenece a OTRA cuenta (Responsable: Jose)
 -- Descripción: Laura intenta quedarse con el correo de Maria.
 -- Resultado esperado: ERROR indicando que el correo maria@test.com ya
--- pertenece a otra cuenta.
+-- pertenece a otra cuenta (SQLSTATE 23505).
 BEGIN;
 CALL crear_personal('2000000001', 'Laura', 'Rojas', 'laura@test.com', '3101111111', '$2b$10$hashdeprueba', 'Bibliotecario');
 CALL editar_personal('2000000001', 'Laura', 'Rojas', 'maria@test.com', '3101111111');
@@ -612,14 +639,14 @@ ROLLBACK;
 
 -- 9.1 [DEBE FALLAR] Documento ya existente (Responsable: Jose)
 -- Resultado esperado: ERROR indicando que ya existe una cuenta con el
--- documento 1000000001.
+-- documento 1000000001 (SQLSTATE 23505).
 BEGIN;
 CALL crear_lector('1000000001', 'Sara', 'Gil', 'sara@test.com', '3103333333', '$2b$10$hashdeprueba');
 ROLLBACK;
 
 -- 9.2 [DEBE FALLAR] Correo ya existente (Responsable: Jose)
 -- Resultado esperado: ERROR indicando que ya existe una cuenta con el correo
--- pedro@test.com.
+-- pedro@test.com (SQLSTATE 23505).
 BEGIN;
 CALL crear_lector('2000000003', 'Sara', 'Gil', 'pedro@test.com', '3103333333', '$2b$10$hashdeprueba');
 ROLLBACK;
@@ -638,6 +665,57 @@ WHERE  c.documento = '2000000003';
 -- 2000000003 | Sara | Gil | sara@test.com | 3103333333 | Lector | t | t
 ROLLBACK;
 
+-- 9.4 [DEBE PASAR] Consultar un lector por documento
+-- Resultado esperado: los datos del lector de prueba y activo = t.
+BEGIN;
+CALL crear_lector('2000000003', 'Sara', 'Gil', 'sara@test.com',
+                  '3103333333', '$2b$10$hashdeprueba');
+CALL obtener_lector('2000000003', NULL, NULL, NULL, NULL, NULL, NULL);
+ROLLBACK;
+
+-- 9.5 [DEBE FALLAR] Documento inexistente
+-- Resultado esperado: excepción P0002 indicando que no existe la cuenta.
+BEGIN;
+CALL obtener_lector('9999999999', NULL, NULL, NULL, NULL, NULL, NULL);
+ROLLBACK;
+
+-- 9.6 [DEBE FALLAR] Una cuenta de personal no es un lector
+-- Resultado esperado: excepción P0002 indicando que la cuenta no es lector.
+BEGIN;
+CALL crear_personal('2000000201', 'Prueba', 'Bibliotecario',
+                    'personal.obtener@test.com', '3000000201',
+                    '$2b$10$hashdeprueba', 'Bibliotecario');
+CALL obtener_lector('2000000201', NULL, NULL, NULL, NULL, NULL, NULL);
+ROLLBACK;
+
+-- 9.7 [DEBE PASAR] Un lector inactivo sigue siendo consultable
+-- Resultado esperado: los datos del lector de prueba y activo = f.
+BEGIN;
+CALL crear_lector('2000000202', 'Prueba', 'Lector',
+                  'lector.inactivo@test.com', '3000000202',
+                  '$2b$10$hashdeprueba');
+CALL desactivar_lector('2000000202');
+CALL obtener_lector('2000000202', NULL, NULL, NULL, NULL, NULL, NULL);
+ROLLBACK;
+
+-- 9.8 [DEBE FALLAR] Cuenta sin usuario asociado
+-- Resultado esperado: excepción P0002 indicando que no tiene usuario asociado.
+BEGIN;
+INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
+VALUES ('2000000203', 'Cuenta', 'Sin usuario', 'sin.usuario@test.com', '3000000203');
+CALL obtener_lector('2000000203', NULL, NULL, NULL, NULL, NULL, NULL);
+ROLLBACK;
+
+-- 9.9 [DEBE FALLAR] Una cuenta de otro tipo tampoco es un lector
+-- Resultado esperado: excepción P0002 indicando que la cuenta no es lector.
+BEGIN;
+INSERT INTO cuenta (documento, nombres, apellidos, correo, telefono)
+VALUES ('2000000204', 'Cuenta', 'Administradora', 'administradora.obtener@test.com', '3000000204');
+INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario)
+VALUES ('2000000204', '$2b$10$hashdeprueba', 'Administrador');
+CALL obtener_lector('2000000204', NULL, NULL, NULL, NULL, NULL, NULL);
+ROLLBACK;
+
 
 -- ============================================================================
 -- 10. PRUEBAS DEL PROCEDIMIENTO editar_lector              Responsable: Jose
@@ -651,7 +729,7 @@ ROLLBACK;
 
 -- 10.2 [DEBE FALLAR] Correo que pertenece a OTRA cuenta (Responsable: Jose)
 -- Resultado esperado: ERROR indicando que el correo pedro@test.com ya
--- pertenece a otra cuenta.
+-- pertenece a otra cuenta (SQLSTATE 23505).
 BEGIN;
 CALL crear_lector('2000000003', 'Sara', 'Gil', 'sara@test.com', '3103333333', '$2b$10$hashdeprueba');
 CALL editar_lector('2000000003', 'Sara', 'Gil', 'pedro@test.com', '3103333333');

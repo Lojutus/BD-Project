@@ -10,17 +10,29 @@ con `LOGIN` y permisos mínimos; requiere que el esquema y sus rutinas ya
 existan. La API se conecta directamente con esos roles, todos no-superusuario.
 
 
-# Funciones definidas
+# Rutinas definidas
 
-*La información se encuentra en el archivo `programacion.sql`.**
+Las rutinas se encuentran en `programacion.sql`.
+
+## Códigos de error
+
+Todas las instrucciones `RAISE EXCEPTION` de rutinas y triggers definen un
+SQLSTATE explícito para que la API pueda traducirlas de forma consistente:
+
+| SQLSTATE | Uso | Respuesta de la API |
+|---|---|---|
+| `P0001` | Regla de negocio no satisfecha | `422` |
+| `23505` | Documento, correo, ISBN o ejemplar duplicado | `409` |
+| `P0002` | Lector no encontrado al consultar | `404` |
+
 
 # Lógica en la base de datos
 
-La implementación declarativa y procedimental se concentra en
-`postgres/init/programacion.sql`. Los procedimientos son los puntos de entrada
-previstos para las operaciones de negocio de la API del M7; las funciones de
-consulta pueden usarse para evaluar reglas y diagnóstico, y los triggers
-protegen las operaciones realizadas directamente sobre las tablas.
+La implementación declarativa y procedimental se concentra en los scripts de
+`postgres/init/`. Los procedimientos son los puntos de entrada previstos para
+las operaciones de negocio de la API del M7; las funciones de consulta pueden
+usarse para evaluar reglas y diagnóstico, y los triggers protegen las
+operaciones realizadas directamente sobre las tablas.
 
 | Objeto | Tipo | Tabla | Evento (triggers) | Regla que implementa |
 |---|---|---|---|---|
@@ -35,6 +47,8 @@ protegen las operaciones realizadas directamente sobre las tablas.
 | `desactivar_ejemplar(...)`, `activar_ejemplar(...)` | Procedimientos | `ejemplar` | — | Desactivan/reactivan ejemplares sin borrarlos; no se puede desactivar uno prestado. |
 | `registrar_prestamo(p_documento, p_isbn)` | Procedimiento | `cuenta`, `libro`, `ejemplar`, `prestamo` | — | Punto de entrada de la API para registrar un préstamo: valida existencia de cuenta y libro, ausencia de mora y disponibilidad de ejemplar; crea el préstamo con fecha actual y límite de 14 días. |
 | `registrar_devolucion(p_id_prestamo)` | Procedimiento | `prestamo` | — | Punto de entrada de la API para devolver un préstamo abierto: exige que el préstamo exista y tenga `fecha_devolucion IS NULL`, y establece la fecha de devolución a `CURRENT_DATE`. |
+| `listar_personal()`, `obtener_personal(p_documento)` | Funciones | `cuenta`, `usuario` | — | Consultas protegidas para el administrador; solo muestran bibliotecarios y auditores, omiten contraseñas y permiten ver cuentas inactivas. |
+| `obtener_lector(p_documento)` | Procedimiento | `cuenta`, `usuario` | — | Devuelve los datos de un lector sin exponer su contraseña; lanza `P0002` si el documento no corresponde a una cuenta lectora. Los lectores inactivos también se pueden consultar. |
 | `validar_prestamo()` | Función | `prestamo` | — | Función ejecutada por el trigger `prestamo_validar`; completa fechas predeterminadas y rechaza préstamos abiertos de cuentas en mora, libros inactivos o ejemplares inactivos. |
 | `prestamo_validar` | Trigger | `prestamo` | `BEFORE INSERT` | Invoca `validar_prestamo()` en cada inserción: rellena `fecha_inicio` y `fecha_limite` si son `NULL` y permite registros históricos cerrados. |
 | `actualizar_disponibles()` | Función | `libro`, `ejemplar`, `prestamo` | — | Función compartida ejecutada por los triggers; cuenta ejemplares activos sin préstamo abierto. |

@@ -10,6 +10,43 @@ export const rutasLectores = Router();
 
 /**
  * @openapi
+ * /lectores/{documento}:
+ *   get:
+ *     tags: [Lectores]
+ *     summary: Consultar un lector por documento
+ *     description: Solo bibliotecario.
+ *     parameters:
+ *       - in: path
+ *         name: documento
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Datos del lector
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 documento: { type: string }
+ *                 nombres: { type: string }
+ *                 apellidos: { type: string }
+ *                 correo: { type: string, format: email }
+ *                 telefono: { type: string }
+ *                 activo: { type: boolean }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ *       404: { $ref: '#/components/responses/NoEncontrado' }
+ */
+rutasLectores.get('/lectores/:documento', requiere('bibliotecario'), async (req, res) => {
+  const { rows } = await req.db.query(
+    'CALL obtener_lector($1, NULL, NULL, NULL, NULL, NULL, NULL)',
+    [req.params.documento]);
+  res.json(rows[0]);
+});
+
+/**
+ * @openapi
  * /lectores:
  *   post:
  *     tags: [Lectores]

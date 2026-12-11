@@ -1,90 +1,114 @@
-// Recurso /prestamos: registro y devolución mediante procedimientos de la BD.
-//
-// Las credenciales de bibliotecario solo permiten ejecutar estos procedimientos;
-// la API no consulta ni modifica directamente la tabla prestamo.
+// Consultas para el perfil auditor sobre vistas protegidas del esquema.
 import { Router } from 'express';
 import { requiere } from '../auth.js';
 
-export const rutasPrestamos = Router();
+export const rutasReportes = Router();
 
 /**
  * @openapi
- * /prestamos/mis:
+ * /reportes/top-prestados:
  *   get:
- *     tags: [Préstamos]
- *     summary: Consultar el historial propio
- *     description: Solo lector. El documento se toma de la sesión, no de la solicitud.
+ *     tags: [Reportes]
+ *     summary: Libros más prestados
+ *     description: Solo auditor. Lee la vista materializada top_prestados.
  *     responses:
  *       200:
- *         description: Historial de préstamos del lector autenticado
+ *         description: Libros con su número de préstamos
  *         content:
  *           application/json:
  *             schema:
  *               type: array
- *               items: { $ref: '#/components/schemas/HistorialPrestamo' }
+ *               items: { $ref: '#/components/schemas/TopPrestado' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
-rutasPrestamos.get('/prestamos/mis', requiere('lector'), async (req, res) => {
-  const { rows } = await req.db.query(
-    'SELECT * FROM historial_lector($1)', [req.sesion.documento]);
+rutasReportes.get('/reportes/top-prestados', requiere('auditor'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM top_prestados');
   res.json(rows);
 });
 
 /**
  * @openapi
- * /prestamos:
- *   post:
- *     tags: [Préstamos]
- *     summary: Registrar un préstamo
- *     description: >
- *       La base asigna un ejemplar disponible y valida las reglas de negocio.
- *       Solo bibliotecario.
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [documento, isbn]
- *             properties:
- *               documento: { type: string, example: '1000000003' }
- *               isbn: { type: string, example: '9786666666666' }
+ * /reportes/top-lectores:
+ *   get:
+ *     tags: [Reportes]
+ *     summary: Lectores con más libros leídos
+ *     description: Solo auditor. Lee la vista materializada top_lectores.
  *     responses:
- *       201:
- *         description: Préstamo registrado; la base asigna el ejemplar.
+ *       200:
+ *         description: Lector o lectores con el máximo de libros devueltos
  *         content:
  *           application/json:
  *             schema:
- *               type: object
- *               properties:
- *                 mensaje: { type: string }
- *       400: { $ref: '#/components/responses/Invalido' }
- *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ *               type: array
+ *               items: { $ref: '#/components/schemas/TopLector' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
  */
-rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) => {
-  const { documento, isbn } = req.body ?? {};
-  await req.db.query('CALL registrar_prestamo($1, $2)', [documento, isbn]);
-  res.status(201).json({ mensaje: 'Préstamo registrado' });
+rutasReportes.get('/reportes/top-lectores', requiere('auditor'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM top_lectores');
+  res.json(rows);
 });
 
 /**
  * @openapi
- * /prestamos/{id}/devolucion:
- *   post:
- *     tags: [Préstamos]
- *     summary: Registrar la devolución de un préstamo
- *     description: Solo bibliotecario. La base valida que el préstamo exista y siga abierto.
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: integer, minimum: 1 }
+ * /reportes/morosos:
+ *   get:
+ *     tags: [Reportes]
+ *     summary: Cuentas con préstamos vencidos
+ *     description: Solo auditor. Consulta la vista morosos.
  *     responses:
- *       204: { description: Devolución registrada }
- *       422: { $ref: '#/components/responses/ReglaNegocio' }
+ *       200:
+ *         description: Una fila por cuenta en mora
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/Moroso' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
  */
-rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL registrar_devolucion($1)', [req.params.id]);
+rutasReportes.get('/reportes/morosos', requiere('auditor'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM morosos');
+  res.json(rows);
+});
+
+/**
+ * @openapi
+ * /reportes/notificacion-mora:
+ *   get:
+ *     tags: [Reportes]
+ *     summary: Préstamos en mora con sus días de atraso
+ *     description: Solo auditor. Consulta la vista notificacion_mora.
+ *     responses:
+ *       200:
+ *         description: Una fila por préstamo vencido y sin devolver
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/NotificacionMora' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ */
+rutasReportes.get('/reportes/notificacion-mora', requiere('auditor'), async (req, res) => {
+  const { rows } = await req.db.query('SELECT * FROM notificacion_mora');
+  res.json(rows);
+});
+
+/**
+ * @openapi
+ * /reportes/refrescar:
+ *   post:
+ *     tags: [Reportes]
+ *     summary: Actualizar las vistas materializadas
+ *     description: Solo auditor. Llama a refrescar_reporte().
+ *     responses:
+ *       204: { description: Reportes actualizados }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ */
+rutasReportes.post('/reportes/refrescar', requiere('auditor'), async (req, res) => {
+  await req.db.query('SELECT refrescar_reporte()');
   res.status(204).end();
 });

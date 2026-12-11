@@ -18,6 +18,12 @@ RESET ROLE;
 -- Bibliotecario: catálogo, préstamos/devoluciones y gestión operativa.
 SET ROLE biblioteca_bibliotecario;
 SELECT * FROM catalogo;                                                        -- pasa
+SELECT * FROM listar_personal();                                               -- falla: permiso
+BEGIN;
+CALL crear_lector('2000000104', 'Prueba', 'Lector', 'prueba.obtener@test.com',
+                  '3000000104', '$2b$10$hashdeprueba');
+CALL obtener_lector('2000000104', NULL, NULL, NULL, NULL, NULL, NULL);        -- pasa
+ROLLBACK;
 BEGIN;
 CALL crear_libro('9790000000000', 'Libro CRUD', 'Autor de prueba',
                  'Pruebas', 2026::smallint);                                  -- pasa
@@ -64,7 +70,10 @@ CALL editar_personal('2000000103', 'Auditor', 'Prueba',
                      'prueba.auditor.actualizado@test.com', '3000000104');    -- pasa
 CALL desactivar_personal('2000000103');                                       -- pasa
 CALL activar_personal('2000000103');                                          -- pasa
+SELECT * FROM listar_personal();                                              -- pasa; sin contrasena
+SELECT * FROM obtener_personal('2000000102');                                 -- pasa; solo esa cuenta
 ROLLBACK;
+SELECT * FROM usuario;                                                        -- falla: permiso
 CALL editar_personal('1000000001', 'Juan', 'Perez',
                      'juan.nuevo@test.com', '3001111111');                    -- falla: no es personal de biblioteca
 CALL desactivar_libro('9781111111111');                                       -- falla: permiso

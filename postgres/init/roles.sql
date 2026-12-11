@@ -69,6 +69,8 @@ ALTER PROCEDURE Biblioteca.desactivar_lector(varchar)
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER PROCEDURE Biblioteca.activar_lector(varchar)
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER PROCEDURE Biblioteca.obtener_lector(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER PROCEDURE Biblioteca.desactivar_libro(varchar)
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER PROCEDURE Biblioteca.activar_libro(varchar)
@@ -95,6 +97,11 @@ ALTER PROCEDURE Biblioteca.desactivar_personal(varchar)
 ALTER PROCEDURE Biblioteca.activar_personal(varchar)
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 
+ALTER FUNCTION Biblioteca.listar_personal()
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER FUNCTION Biblioteca.obtener_personal(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+
 ALTER FUNCTION Biblioteca.refrescar_reporte()
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER FUNCTION Biblioteca.historial_lector(varchar)
@@ -117,6 +124,7 @@ GRANT EXECUTE ON PROCEDURE Biblioteca.registrar_prestamo(varchar, varchar),
                            Biblioteca.editar_lector(varchar, varchar, varchar, varchar, varchar),
                            Biblioteca.desactivar_lector(varchar),
                            Biblioteca.activar_lector(varchar),
+                           Biblioteca.obtener_lector(varchar),
                            Biblioteca.desactivar_libro(varchar),
                            Biblioteca.activar_libro(varchar),
                            Biblioteca.crear_libro(varchar, varchar, varchar, varchar, smallint),
@@ -130,11 +138,14 @@ GRANT EXECUTE ON FUNCTION Biblioteca.listar_libros(),
                            Biblioteca.listar_ejemplares(varchar)
     TO biblioteca_bibliotecario;
 
--- 8. Administrador: administración de cuentas de personal mediante procedimientos.
+-- 8. Administrador: gestión y consulta protegida de cuentas de personal.
 GRANT EXECUTE ON PROCEDURE Biblioteca.crear_personal(varchar, varchar, varchar, varchar, varchar, varchar, varchar),
                            Biblioteca.editar_personal(varchar, varchar, varchar, varchar, varchar),
                            Biblioteca.desactivar_personal(varchar),
                            Biblioteca.activar_personal(varchar)
+    TO biblioteca_administrador;
+GRANT EXECUTE ON FUNCTION Biblioteca.listar_personal(),
+                           Biblioteca.obtener_personal(varchar)
     TO biblioteca_administrador;
 
 -- 9. Auditor: lectura de reportes y actualización de las vistas materializadas.
