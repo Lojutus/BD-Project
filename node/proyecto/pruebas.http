@@ -162,3 +162,106 @@ Authorization: Bearer {{administrador.response.body.token}}
 
 ### [ERROR] Personal sin token (401)
 GET {{api}}/personal
+
+### [EJEMPLARES] Listar ejemplares (incluye inactivos)
+GET {{api}}/ejemplares?isbn={{isbn}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Consultar ejemplar existente
+GET {{api}}/ejemplares/{{isbn}}/4
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Crear ejemplar (usa un número nuevo; limpiar o reiniciar la base para repetir)
+POST {{api}}/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbn}}", "numero_ejemplar": 9, "estado_ejemplar": 10}
+
+### [EJEMPLARES] Número duplicado (409)
+POST {{api}}/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbn}}", "numero_ejemplar": 9}
+
+### [EJEMPLARES] Editar estado físico
+PUT {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 8}
+
+### [EJEMPLARES] Desactivar ejemplar (baja lógica)
+DELETE {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Editar ejemplar desactivado (422)
+PUT {{api}}/ejemplares/{{isbn}}/9
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 7}
+
+### [EJEMPLARES] Reactivar ejemplar
+PATCH {{api}}/ejemplares/{{isbn}}/9/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Reactivar ejemplar activo (409)
+PATCH {{api}}/ejemplares/{{isbn}}/9/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Baja con préstamo abierto (422)
+DELETE {{api}}/ejemplares/{{isbn}}/2
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Editar ejemplar con préstamo abierto (422)
+PUT {{api}}/ejemplares/{{isbn}}/2
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 5}
+
+### [EJEMPLARES] Libro inexistente (404)
+GET {{api}}/ejemplares?isbn=9780000000000
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Crear ejemplar de un libro inexistente (404)
+POST {{api}}/ejemplares
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "9780000000000", "numero_ejemplar": 1}
+
+### [EJEMPLARES] Ejemplar inexistente (404)
+GET {{api}}/ejemplares/{{isbn}}/99
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] ISBN inválido (400)
+GET {{api}}/ejemplares?isbn=abc
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [EJEMPLARES] Estado fuera de rango (400)
+PUT {{api}}/ejemplares/{{isbn}}/4
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"estado_ejemplar": 11}
+
+### [EJEMPLARES] Sin token (401)
+GET {{api}}/ejemplares?isbn={{isbn}}
+
+### [EJEMPLARES] Lector sin permisos (403)
+GET {{api}}/ejemplares?isbn={{isbn}}
+Authorization: Bearer {{lector.response.body.token}}
+
+### [EJEMPLARES] Administrador sin permisos (403)
+POST {{api}}/ejemplares
+Authorization: Bearer {{administrador.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbn}}", "numero_ejemplar": 10}
+
+### [EJEMPLARES] Auditor sin permisos (403)
+GET {{api}}/ejemplares?isbn={{isbn}}
+Authorization: Bearer {{auditor.response.body.token}}

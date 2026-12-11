@@ -101,6 +101,8 @@ ALTER FUNCTION Biblioteca.listar_personal()
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 ALTER FUNCTION Biblioteca.obtener_personal(varchar)
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
+ALTER FUNCTION Biblioteca.existe_libro(varchar)
+    SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
 
 ALTER FUNCTION Biblioteca.refrescar_reporte()
     SECURITY DEFINER SET search_path = Biblioteca, pg_temp;
@@ -134,8 +136,10 @@ GRANT EXECUTE ON PROCEDURE Biblioteca.registrar_prestamo(varchar, varchar),
                            Biblioteca.desactivar_ejemplar(varchar, smallint),
                            Biblioteca.activar_ejemplar(varchar, smallint)
     TO biblioteca_bibliotecario;
-GRANT EXECUTE ON FUNCTION Biblioteca.listar_libros(),
-                           Biblioteca.listar_ejemplares(varchar)
+GRANT EXECUTE ON FUNCTION Biblioteca.existe_libro(varchar),
+                           Biblioteca.listar_libros(),
+                           Biblioteca.listar_ejemplares(varchar),
+                           Biblioteca.obtener_ejemplar(varchar, smallint)
     TO biblioteca_bibliotecario;
 
 -- 8. Administrador: gestión y consulta protegida de cuentas de personal.

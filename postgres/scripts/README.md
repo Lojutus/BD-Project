@@ -48,3 +48,12 @@ docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_lectore
 docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/pruebas-permisos.sql
 ```
 
+# Para ejecutar las pruebas de funciones, procedimientos y triggers:
+
+```bash
+docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/pruebas-programacion.sql
+```
+
+El archivo contiene errores intencionales marcados como `[DEBE FALLAR]`;
+revisa los comentarios de cada bloque para distinguirlos de fallos inesperados.
+

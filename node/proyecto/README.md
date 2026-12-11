@@ -56,14 +56,27 @@ corresponde a un superusuario. El `search_path` de todos los pools es
 | `PUT /personal/{documento}` | Administrador | Llama `editar_personal(documento, ...)` |
 | `DELETE /personal/{documento}` | Administrador | Llama `desactivar_personal(documento)` |
 | `PATCH /personal/{documento}/activar` | Administrador | Llama `activar_personal(documento)` |
+| `GET /ejemplares?isbn={isbn}` | Bibliotecario | Llama `listar_ejemplares(isbn)`; usa `existe_libro(isbn)` para responder 404 cuando corresponde |
+| `GET /ejemplares/{isbn}/{numero}` | Bibliotecario | Llama `obtener_ejemplar(isbn, numero)` |
+| `POST /ejemplares` | Bibliotecario | Valida existencia con `existe_libro`, consulta duplicados con `obtener_ejemplar` y llama `crear_ejemplar(...)` |
+| `PUT /ejemplares/{isbn}/{numero}` | Bibliotecario | Consulta y devuelve el ejemplar con `obtener_ejemplar`; modifica estado con `editar_ejemplar(...)` |
+| `DELETE /ejemplares/{isbn}/{numero}` | Bibliotecario | Consulta con `obtener_ejemplar`; llama `desactivar_ejemplar(...)` para la baja lógica |
+| `PATCH /ejemplares/{isbn}/{numero}/activar` | Bibliotecario | Consulta con `obtener_ejemplar`; llama `activar_ejemplar(...)` |
 | `DELETE /libros/{isbn}` | Bibliotecario | Llama `desactivar_libro` |
 | `POST /prestamos` | Bibliotecario | Llama `registrar_prestamo(documento, isbn)` |
 | `POST /prestamos/{id}/devolucion` | Bibliotecario | Llama `registrar_devolucion(id)` |
 
 Las rutas no leen, insertan ni actualizan directamente las tablas protegidas.
+Las validaciones y operaciones de datos de ejemplares se resuelven mediante
+funciones y procedimientos de `postgres/init/programacion.sql`; Node conserva
+solo la validación del formato HTTP y la conversión de resultados a respuestas.
 Las consultas de personal usan funciones `SECURITY DEFINER` que excluyen la
 contraseña y solo conceden `EXECUTE` al administrador. La base asigna el
-ejemplar al registrar un préstamo y aplica sus reglas de negocio.
+ejemplar al registrar un préstamo y aplica sus reglas de negocio. La gestión
+de ejemplares es exclusiva del bibliotecario: permite consultar, crear,
+editar el estado físico y activar/desactivar copias. Las bajas son lógicas;
+la base impide editar o desactivar ejemplares con préstamos abiertos. La API
+valida los formatos de ISBN, número (1–32767) y estado físico (1–10).
 
 ## Configuración de desarrollo
 
@@ -104,4 +117,7 @@ Para probar estas cuentas, usa una base de desarrollo nueva; no borres una
 base existente si necesitas conservar sus datos.
 
 Las solicitudes de ejemplo están en [`pruebas.http`](pruebas.http) y se
-pueden ejecutar con la extensión REST Client de VS Code.
+pueden ejecutar con la extensión REST Client de VS Code. Incluyen pruebas de
+las operaciones de ejemplares y de los permisos por perfil; se recomienda
+ejecutarlas una vez sobre una base recién inicializada, ya que las solicitudes
+de alta y baja modifican datos.

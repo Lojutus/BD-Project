@@ -53,11 +53,9 @@
 --  16. Modularización: toda operación SQL (SELECT de validación, INSERT,
 --      UPDATE) que usan los procedimientos vive en una función de la
 --      SECCIÓN 1. Los procedimientos solo validan llamando a esas funciones,
---      lanzan los errores y muestran los mensajes.
---      Las funciones de apoyo NO llevan SECURITY DEFINER (son SECURITY
---      INVOKER): dentro de un procedimiento SECURITY DEFINER corren con los
---      permisos del dueño, pero si un rol las llama directamente fallan por
---      falta de privilegios sobre las tablas. Así no se abre otra puerta.
+--       lanzan los errores y muestran los mensajes. Las funciones internas de
+--       apoyo son SECURITY INVOKER; las consultas expuestas directamente a la
+--       API son SECURITY DEFINER y se conceden por rol en roles.sql.
 -- ============================================================================
 
 SET search_path TO Biblioteca;
@@ -129,11 +127,13 @@ AS $$
     LIMIT 1;
 $$;
 
--- Retorna true si existe un libro con el ISBN dado.
+-- Retorna true si existe un libro con el ISBN dado. La API puede usar esta
+-- consulta sin recibir permiso de lectura directa sobre la tabla libro.
 CREATE OR REPLACE FUNCTION existe_libro(p_isbn varchar)
 RETURNS boolean
 LANGUAGE sql
 STABLE
+SECURITY DEFINER
 SET search_path = Biblioteca, pg_temp
 AS $$
     SELECT EXISTS (SELECT 1 FROM libro WHERE isbn = p_isbn);
@@ -208,6 +208,28 @@ AS $$
     FROM   ejemplar e
     WHERE  e.isbn_libro = p_isbn
     ORDER BY e.numero_ejemplar;
+$$;
+
+-- Retorna un ejemplar por su clave, esté activo o inactivo.
+CREATE OR REPLACE FUNCTION obtener_ejemplar(
+    p_isbn varchar,
+    p_numero smallint
+)
+RETURNS TABLE (
+    numero_ejemplar smallint,
+    isbn_libro varchar,
+    estado_ejemplar smallint,
+    activo boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = Biblioteca, pg_temp
+AS $$
+    SELECT e.numero_ejemplar, e.isbn_libro, e.estado_ejemplar, e.activo
+    FROM   ejemplar e
+    WHERE  e.isbn_libro = p_isbn
+      AND  e.numero_ejemplar = p_numero;
 $$;
 
 -- Retorna true si existe el ejemplar indicado, esté activo o inactivo.

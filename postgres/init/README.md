@@ -39,8 +39,10 @@ operaciones realizadas directamente sobre las tablas.
 | `en_mora(p_documento)` | Función | `prestamo` | — | Devuelve verdadero si la cuenta tiene al menos un préstamo abierto cuyo `fecha_limite` es anterior a `CURRENT_DATE`; una fecha límite igual al día actual no implica mora. |
 | `prestamos_abiertos(p_documento)` | Función | `prestamo` | — | Cuenta los préstamos de la cuenta cuyo `fecha_devolucion` es `NULL`. |
 | `ejemplar_disponible(p_isbn)` | Función | `ejemplar`, `prestamo` | — | Selecciona el menor ejemplar activo que no tenga un préstamo abierto; devuelve `NULL` si no existe o no queda uno disponible. |
+| `existe_libro(p_isbn)` | Función | `libro` | — | Indica si existe el ISBN; la API la usa para validar altas y distinguir libros inexistentes sin leer directamente la tabla. |
 | `listar_libros()` | Función | `libro` | — | Lista libros activos e inactivos para gestión del bibliotecario. |
 | `listar_ejemplares(p_isbn)` | Función | `ejemplar` | — | Lista ejemplares activos e inactivos de un libro. |
+| `obtener_ejemplar(p_isbn, p_numero)` | Función | `ejemplar` | — | Consulta un ejemplar por su clave, incluso si está inactivo; solo se concede al rol bibliotecario para la API. |
 | `crear_libro(...)`, `editar_libro(...)` | Procedimientos | `libro` | — | Crean o actualizan los datos descriptivos del libro; un libro nuevo inicia activo y sin ejemplares. |
 | `desactivar_libro(p_isbn)`, `activar_libro(p_isbn)` | Procedimientos | `libro` | — | Desactivan/reactivan un libro sin borrar los datos ni el historial de préstamos. |
 | `crear_ejemplar(...)`, `editar_ejemplar(...)` | Procedimientos | `ejemplar` | — | Crean o actualizan ejemplares; los nuevos inician activos y no se editan si tienen un préstamo abierto. |
@@ -57,7 +59,8 @@ operaciones realizadas directamente sobre las tablas.
 
 `libro.activo` y `ejemplar.activo` son `BOOLEAN NOT NULL DEFAULT true`.
 Las bajas del catálogo son lógicas: se usan `desactivar_*` y `activar_*`;
-los procedimientos de gestión se conceden al rol `biblioteca_bibliotecario`.
+los procedimientos y las consultas de ejemplares expuestas por la API se
+conceden al rol `biblioteca_bibliotecario`.
 Los préstamos abiertos impiden desactivar o editar un ejemplar, y el trigger de
 préstamos rechaza ejemplares inactivos.
 
@@ -70,6 +73,12 @@ en_mora(p_documento varchar)
 prestamos_abiertos(p_documento varchar)
 
 ejemplar_disponible(p_isbn varchar)
+
+existe_libro(p_isbn varchar)
+
+listar_ejemplares(p_isbn varchar)
+
+obtener_ejemplar(p_isbn varchar, p_numero smallint)
 
 registrar_prestamo(p_documento varchar, p_isbn varchar)
 

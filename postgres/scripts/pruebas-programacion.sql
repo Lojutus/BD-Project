@@ -27,7 +27,7 @@ SELECT * FROM descuadre;
 --   1000000003 | Carlos | mora = f | abiertos = 4
 --   1000000004 | Ana    | mora = f | abiertos = 0
 --   1000000005 | Luis   | mora = f | abiertos = 1  (vence hoy -> NO está en mora)
---   1000000006 | Elena  | mora = t | abiertos = 2  (2 préstamos vencidos)
+--   1000000006 | Elena  | mora = t | abiertos = 1  (1 préstamo vencido)
 --   1000000007 | Pedro  | mora = f | abiertos = 0
 SELECT documento,
        nombres,
@@ -68,6 +68,12 @@ SELECT existe_ejemplar('9786666666666', 3::smallint) AS ejemplar_existente,
        ejemplar_tiene_prestamo_abierto('9786666666666', 3::smallint) AS prestamo_abierto,
        existe_ejemplar('9786666666666', 99::smallint) AS ejemplar_inexistente;
 
+-- 1.4 obtener_ejemplar: consulta por clave sin exponer acceso directo a tabla.
+-- Resultado esperado: el ejemplar 4 de Rayuela; la segunda prueba debe dar
+-- cero filas para el número inexistente.
+SELECT * FROM obtener_ejemplar('9786666666666', 4::smallint);
+SELECT * FROM obtener_ejemplar('9786666666666', 99::smallint);
+
 -- Resultado esperado: Juan existe y conserva su propio correo; el correo de
 -- Maria pertenece a otra cuenta. Solo Maria se identifica como personal y su
 -- usuario de prueba está inactivo.
@@ -104,7 +110,7 @@ BEGIN;
 CALL registrar_prestamo('1000000007', '9780000000000');
 ROLLBACK;
 
--- 2.3 [DEBE FALLAR] Regla de mora: Elena tiene 2 préstamos vencidos
+-- 2.3 [DEBE FALLAR] Regla de mora: Elena tiene un préstamo vencido
 -- Resultado esperado: ERROR indicando que la cuenta 1000000006 está en mora.
 BEGIN;
 CALL registrar_prestamo('1000000006', '9784444444444');
@@ -228,15 +234,12 @@ SELECT isbn, ejemplares_disponibles FROM libro WHERE isbn = '9785555555555';  --
 SELECT * FROM descuadre;                                                      -- 0 filas
 ROLLBACK;
 
--- 3.4 [DEBE PASAR - FLUJO COMPLETO] Elena devuelve sus 2 vencidos (13 y 14) y sale de mora
+-- 3.4 [DEBE PASAR - FLUJO COMPLETO] Elena devuelve su préstamo vencido y sale de mora
 -- Resultado esperado:
---   - Tras devolver id 13 (Rayuela 1 -> 2): en_mora('1000000006') sigue en t.
---   - Tras devolver id 14 (Ficciones 1 -> 2): en_mora('1000000006') pasa a f.
+--   - Tras devolver id 13 (Rayuela: disponibles 1 -> 2): en_mora('1000000006') pasa a f.
 --   - Luego Elena puede pedir El Hobbit (3 -> 2) y descuadre = 0 filas.
 BEGIN;
-CALL registrar_devolucion(13);                                                -- OK (Rayuela 1 -> 2)
-SELECT en_mora('1000000006') AS sigue_en_mora;                                -- t
-CALL registrar_devolucion(14);                                                -- OK (Ficciones 1 -> 2)
+CALL registrar_devolucion(13);                                                -- OK (Rayuela: disponibles 1 -> 2)
 SELECT en_mora('1000000006') AS sigue_en_mora;                                -- f
 CALL registrar_prestamo('1000000006', '9784444444444');                       -- OK (Hobbit 3 -> 2)
 SELECT * FROM descuadre;                                                      -- 0 filas
@@ -403,6 +406,7 @@ SELECT activo, ejemplares_disponibles
 FROM libro WHERE isbn = '9790000000000';                                      -- true, 0
 SELECT activo FROM ejemplar
 WHERE isbn_libro = '9790000000000' AND numero_ejemplar = 1;                   -- false
+SELECT activo FROM obtener_ejemplar('9790000000000', 1::smallint);            -- false
 SELECT ejemplar_disponible('9790000000000') IS NULL;                         -- true
 SELECT * FROM descuadre WHERE isbn = '9790000000000';                         -- 0 filas
 DO $$
@@ -427,6 +431,7 @@ $$;
 CALL activar_ejemplar('9790000000000', 1::smallint);
 SELECT ejemplares_disponibles FROM libro
 WHERE isbn = '9790000000000';                                                -- 1
+SELECT activo FROM obtener_ejemplar('9790000000000', 1::smallint);            -- true
 INSERT INTO prestamo (
     numero_ejemplar, isbn_libro, documento_usuario,
     fecha_inicio, fecha_limite
@@ -510,7 +515,7 @@ ROLLBACK;
 --   - Los hashes son cadenas de prueba; las rutinas no los interpretan.
 --   - Se ejecutan con el dueño (curso). Los permisos por rol se verifican
 --     aparte, después de correr roles.sql.
---   - HOY = CURRENT_DATE. Los id_prestamo 1 a 14 son los de datos-prueba.sql.
+--   - HOY = CURRENT_DATE. Los id_prestamo 1 a 13 son los de datos-prueba.sql.
 --   - Los ids de préstamos nuevos no se usan (la secuencia no se revierte).
 
 
@@ -973,11 +978,10 @@ UPDATE prestamo SET fecha_limite = CURRENT_DATE - 1 WHERE id_prestamo = 12;
 SELECT id_prestamo, estado FROM historial_lector('1000000005');               -- 12 | En mora
 ROLLBACK;
 
--- 12.9 [FLUJO] Elena devuelve sus 2 vencidos y ambos pasan a 'Devuelto' 
--- Resultado esperado (2 filas): 14 | Devuelto y 13 | Devuelto.
+-- 12.9 [FLUJO] Elena devuelve su préstamo vencido
+-- Resultado esperado (1 fila): 13 | Devuelto.
 BEGIN;
 CALL registrar_devolucion(13);
-CALL registrar_devolucion(14);
 SELECT id_prestamo, estado FROM historial_lector('1000000006');
 ROLLBACK;
 
@@ -1093,8 +1097,8 @@ ROLLBACK;
 -- 14.4 morosos: solo Elena 
 -- Descripción: Luis vence HOY y Carlos tiene fechas futuras, así que no salen.
 -- Resultado esperado (1 fila):
---   1000000006 | Elena | Vargas | elena@test.com | 2 | 15
--- (prestamos_en_mora = 2; max_dias_mora = 15, del préstamo 13)
+--   1000000006 | Elena | Vargas | elena@test.com | 1 | 15
+-- (prestamos_en_mora = 1; max_dias_mora = 15, del préstamo 13)
 SELECT * FROM morosos;
 
 -- 14.5 morosos: solo 6 columnas 
@@ -1105,12 +1109,9 @@ WHERE  table_schema = 'biblioteca' AND table_name = 'morosos';
 
 -- 14.6 [FLUJO] morosos se actualiza al devolver 
 -- Resultado esperado:
---   - Tras devolver 13: Elena sigue con prestamos_en_mora = 1 y max_dias_mora = 5.
---   - Tras devolver 14: 0 filas.
+--   - Tras devolver 13: no quedan préstamos vencidos; 0 filas.
 BEGIN;
 CALL registrar_devolucion(13);
-SELECT documento, prestamos_en_mora, max_dias_mora FROM morosos;              -- 1000000006 | 1 | 5
-CALL registrar_devolucion(14);
 SELECT documento, prestamos_en_mora, max_dias_mora FROM morosos;              -- 0 filas
 ROLLBACK;
 
@@ -1126,9 +1127,8 @@ SELECT * FROM morosos;
 ROLLBACK;
 
 -- 14.8 notificacion_mora: una fila por préstamo en mora 
--- Resultado esperado (2 filas, ordenadas por dias_mora DESC):
+-- Resultado esperado (1 fila):
 --   13 | 1000000006 | Elena | Vargas | elena@test.com | 3006666666 | 9786666666666 | Rayuela   | 3 | HOY-15 | 15
---   14 | 1000000006 | Elena | Vargas | elena@test.com | 3006666666 | 9787777777777 | Ficciones | 3 | HOY-5  | 5
 SELECT * FROM notificacion_mora;
 
 -- 14.9 notificacion_mora: solo 11 columnas, sin contraseña 
@@ -1139,12 +1139,9 @@ WHERE  table_schema = 'biblioteca' AND table_name = 'notificacion_mora';
 
 -- 14.10 [FLUJO] notificacion_mora se actualiza al devolver 
 -- Resultado esperado:
---   - Tras devolver 13: 1 fila (id_prestamo = 14, dias_mora = 5).
---   - Tras devolver 14: 0 filas.
+--   - Tras devolver 13: 0 filas.
 BEGIN;
 CALL registrar_devolucion(13);
-SELECT id_prestamo, dias_mora FROM notificacion_mora;                         -- 14 | 5
-CALL registrar_devolucion(14);
 SELECT id_prestamo, dias_mora FROM notificacion_mora;                         -- 0 filas
 ROLLBACK;
 
@@ -1223,7 +1220,7 @@ BEGIN
         FROM pg_proc
         WHERE pronamespace = 'biblioteca'::regnamespace
           AND prosecdef
-    ) <> 27 THEN
+    ) <> 29 THEN
         RAISE EXCEPTION 'La cantidad de rutinas SECURITY DEFINER no coincide con la configuración esperada.';
     END IF;
 END;
