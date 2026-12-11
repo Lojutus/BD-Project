@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Iniciar sesión</title>
+</head>
+<body>
+  <h1>Iniciar sesión</h1>
+  <form id="form-login">
+    <label>Correo <input type="email" id="correo" required></label><br>
+    <label>Contraseña <input type="password" id="contrasena" required></label><br>
+    <button type="submit">Entrar</button>
+  </form>
+  <p id="mensaje"></p>
+
+  <script>
+    const form = document.getElementById('form-login');
+    const mensaje = document.getElementById('mensaje');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();   // evita que el navegador recargue la página
+      mensaje.textContent = '';
+
+      const res = await fetch('/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          correo: document.getElementById('correo').value,
+          contrasena: document.getElementById('contrasena').value
+        })
+      });
+      const datos = await res.json();
+
+      if (!res.ok) {
+        mensaje.textContent = datos.error;   // "Correo o contraseña incorrectos"
+        return;
+      }
+
+      localStorage.setItem('token', datos.token);
+      localStorage.setItem('perfil', datos.perfil);
+      mensaje.textContent = 'Sesión iniciada como ' + datos.perfil;
+       location.href = '/' + datos.perfil;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Biblioteca - Auditor</title>
+<script src="/scripts/api.js"></script>
+  <script src="/scripts/datos.js"></script>
+  <script src="/scripts/render.js"></script>
+</head>
+<body>
+  <h1>Auditor</h1>
+  <button id="salir">Cerrar sesión</button>
+  <button id="refrescar">Actualizar reportes</button>
+  <p id="mensaje"></p>
+
+  <h2>Libros más prestados</h2>
+  <table id="tabla-top-prestados"></table>
+
+  <h2>Lectores con más libros leídos</h2>
+  <table id="tabla-top-lectores"></table>
+
+  <h2>Cuentas morosas</h2>
+  <table id="tabla-morosos"></table>
+
+  <h2>Préstamos en mora</h2>
+  <table id="tabla-notificacion-mora"></table>
+
+  <script>
+    const reportes = [
+      { nombre: 'topPrestados',     ruta: '/reportes/top-prestados',     tabla: 'tabla-top-prestados' },
+      { nombre: 'topLectores',      ruta: '/reportes/top-lectores',      tabla: 'tabla-top-lectores' },
+      { nombre: 'morosos',          ruta: '/reportes/morosos',           tabla: 'tabla-morosos' },
+      { nombre: 'notificacionMora', ruta: '/reportes/notificacion-mora', tabla: 'tabla-notificacion-mora' },
+    ];
+
+    async function cargarReportes() {
+      for (const r of reportes) {
+        await traer(r.nombre, r.ruta);
+        pintarTabla(r.tabla, datos[r.nombre]);
+      }
+    }
+
+    async function refrescar() {
+      const res = await api('/reportes/refrescar', { method: 'POST' });
+      if (!res.ok) throw new Error('No se pudieron actualizar los reportes');
+      await cargarReportes();
+    }
+
+    if (requierePerfil('auditor')) {
+      document.getElementById('salir').addEventListener('click', cerrarSesion);
+      document.getElementById('refrescar').addEventListener('click', () => intentar(refrescar));
+      intentar(cargarReportes);
+    }
+  </script>
+</body>
+</html>

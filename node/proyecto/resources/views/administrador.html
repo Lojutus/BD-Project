@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Biblioteca - Administrador</title>
+    <script src="/scripts/api.js"></script>
+  <script src="/scripts/datos.js"></script>
+  <script src="/scripts/render.js"></script>
+</head>
+<body>
+  <h1>Administrador</h1>
+  <button id="salir">Cerrar sesión</button>
+  <p id="mensaje"></p>
+
+  <h2>Personal (bibliotecarios y auditores)</h2>
+  <table id="tabla-personal"></table>
+
+  <script>
+    async function cargarPersonal() {
+      await traer('personal', '/personal');
+      pintarTabla('tabla-personal', datos.personal);
+    }
+
+    if (requierePerfil('administrador')) {
+      document.getElementById('salir').addEventListener('click', cerrarSesion);
+      intentar(cargarPersonal);
+    }
+  </script>
+</body>
+</html>

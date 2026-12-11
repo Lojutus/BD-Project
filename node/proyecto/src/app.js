@@ -17,6 +17,7 @@ import { rutasPersonal } from './rutas/personal.js';
 import { especificacion } from './openapi.js';
 import { manejarError } from './errores.js';
 import { verificarConexiones } from './db.js';
+import { rutasVistas } from './rutas/vistas.js';
 
 
 const app = express();
@@ -35,7 +36,8 @@ app.use(rutasLectores);
 app.use(rutasEjemplares);
 app.use(rutasReportes);
 app.use(rutasPersonal);
-
+// Rutas de las vistas
+app.use(rutasVistas);
 // Cualquier otra ruta: 404 en JSON (no la página HTML de Express)
 app.use((req, res) => res.status(404).json({ error: `No existe ${req.method} ${req.path}` }));
 

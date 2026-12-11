@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Biblioteca - Bibliotecario</title>
+    <script src="/scripts/api.js"></script>
+  <script src="/scripts/datos.js"></script>
+  <script src="/scripts/render.js"></script>
+</head>
+<body>
+  <h1>Bibliotecario</h1>
+  <button id="salir">Cerrar sesión</button>
+  <p id="mensaje"></p>
+
+  <h2>Libros (activos e inactivos)</h2>
+  <table id="tabla-libros"></table>
+
+  <h2>Ejemplares de un libro</h2>
+  <form id="form-ejemplares">
+    <input type="text" id="isbn" placeholder="ISBN de 13 dígitos" required>
+    <button type="submit">Ver ejemplares</button>
+  </form>
+  <table id="tabla-ejemplares"></table>
+
+  <script>
+    async function cargarLibros() {
+      await traer('libros', '/libros/gestion');
+      pintarTabla('tabla-libros', datos.libros);
+    }
+    async function cargarEjemplares(isbn) {
+      await traer('ejemplares', '/ejemplares?isbn=' + encodeURIComponent(isbn));
+      pintarTabla('tabla-ejemplares', datos.ejemplares);
+    }
+
+    if (requierePerfil('bibliotecario')) {
+      document.getElementById('salir').addEventListener('click', cerrarSesion);
+      document.getElementById('form-ejemplares').addEventListener('submit', (e) => {
+        e.preventDefault();
+        intentar(() => cargarEjemplares(document.getElementById('isbn').value.trim()));
+      });
+      intentar(cargarLibros);
+    }
+  </script>
+</body>
+</html>
