@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Biblioteca - Lector</title>
+  <script src="/scripts/api.js"></script>
+  <script src="/scripts/datos.js"></script>
+  <script src="/scripts/render.js"></script>
+</head>
+<body>
+  <h1>Lector</h1>
+  <button id="salir">Cerrar sesión</button>
+  <p id="mensaje"></p>
+
+  <h2>Catálogo</h2>
+  <form id="form-busqueda">
+    <input type="search" id="q" placeholder="Título o autor">
+    <button type="submit">Buscar</button>
+  </form>
+  <table id="tabla-libros"></table>
+
+  <h2>Mis préstamos</h2>
+  <table id="tabla-prestamos"></table>
+
+  <script>
+    async function cargarLibros(q = '') {
+      await traer('libros', '/libros?q=' + encodeURIComponent(q));
+      pintarTabla('tabla-libros', datos.libros);
+    }
+    async function cargarPrestamos() {
+      await traer('prestamos', '/prestamos/mis');
+      pintarTabla('tabla-prestamos', datos.prestamos);
+    }
+
+    if (requierePerfil('lector')) {
+      document.getElementById('salir').addEventListener('click', cerrarSesion);
+      document.getElementById('form-busqueda').addEventListener('submit', (e) => {
+        e.preventDefault();
+        intentar(() => cargarLibros(document.getElementById('q').value));
+      });
+      intentar(cargarLibros);
+      intentar(cargarPrestamos);
+    }
+  </script>
+</body>
+</html>

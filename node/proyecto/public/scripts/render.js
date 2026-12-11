@@ -1,0 +1,46 @@
+// CAPA DE VISTA: convierte un arreglo de `datos` en HTML. No hace peticiones.
+// Es el archivo que se puede cambiar para mejorar cómo se ve la información.
+
+function formatear(valor) {
+  if (valor === null || valor === undefined) return '';
+  if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
+  // Las fechas pueden llegar como "2026-12-10T00:00:00.000Z": se muestra solo el día.
+  if (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(valor)) return valor.slice(0, 10);
+  return String(valor);
+}
+
+// columnas es opcional: [{ campo: 'titulo', titulo: 'Título' }, ...]
+// Sin columnas, usa todas las que trae la primera fila.
+function pintarTabla(idTabla, filas, columnas = null) {
+  const tabla = document.getElementById(idTabla);
+  tabla.replaceChildren();
+  if (filas.length === 0) {
+    tabla.createCaption().textContent = 'Sin datos';
+    return;
+  }
+  columnas ??= Object.keys(filas[0]).map((campo) => ({ campo, titulo: campo.replaceAll('_', ' ') }));
+
+  const cabecera = tabla.createTHead().insertRow();
+  for (const { titulo } of columnas) {
+    const th = document.createElement('th');
+    th.textContent = titulo;
+    cabecera.append(th);
+  }
+  const cuerpo = tabla.createTBody();
+  for (const fila of filas) {
+    const tr = cuerpo.insertRow();
+    for (const { campo } of columnas) {
+      tr.insertCell().textContent = formatear(fila[campo]);
+    }
+  }
+}
+
+function mostrarMensaje(texto) {
+  document.getElementById('mensaje').textContent = texto;
+}
+
+// Ejecuta una tarea y muestra en pantalla cualquier error.
+async function intentar(tarea) {
+  mostrarMensaje('');
+  try { await tarea(); } catch (e) { mostrarMensaje(e.message); }
+}
