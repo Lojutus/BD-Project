@@ -50,10 +50,7 @@
 --      igual que registrar_devolucion.
 --  14. Los GRANT/REVOKE NO van en este archivo: van en roles.sql, que se
 --      ejecuta después de programacion.sql y biblioteca.sql.
---  16. Responsables (ver la etiqueta "Responsable:" de cada rutina):
---      Jose (secciones 4 y 5), Miguel (sección 6), Carlos (sección 7 y las
---      vistas en biblioteca.sql).
---  17. Modularización: toda operación SQL (SELECT de validación, INSERT,
+--  16. Modularización: toda operación SQL (SELECT de validación, INSERT,
 --      UPDATE) que usan los procedimientos vive en una función de la
 --      SECCIÓN 1. Los procedimientos solo validan llamando a esas funciones,
 --      lanzan los errores y muestran los mensajes.
@@ -213,6 +210,7 @@ AS $$
     ORDER BY e.numero_ejemplar;
 $$;
 
+-- Retorna true si existe el ejemplar indicado, esté activo o inactivo.
 CREATE OR REPLACE FUNCTION existe_ejemplar(
     p_isbn varchar,
     p_numero smallint
@@ -228,6 +226,7 @@ AS $$
     );
 $$;
 
+-- Retorna true si existe el ejemplar indicado y está activo.
 CREATE OR REPLACE FUNCTION ejemplar_activo(
     p_isbn varchar,
     p_numero smallint
@@ -245,6 +244,7 @@ AS $$
     );
 $$;
 
+-- Retorna true si el ejemplar tiene un préstamo que aún no se ha devuelto.
 CREATE OR REPLACE FUNCTION ejemplar_tiene_prestamo_abierto(
     p_isbn varchar,
     p_numero smallint
@@ -743,6 +743,7 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS prestamo_validar ON prestamo;
+-- Aplica la validación de préstamos a cualquier INSERT, incluido el directo.
 CREATE TRIGGER prestamo_validar
 BEFORE INSERT ON prestamo
 FOR EACH ROW
@@ -790,12 +791,14 @@ END;
 $$;
 
 DROP TRIGGER IF EXISTS prestamo_disponibles ON prestamo;
+-- Recalcula la disponibilidad al crear, cerrar, borrar o reasignar un préstamo.
 CREATE TRIGGER prestamo_disponibles
 AFTER INSERT OR DELETE OR UPDATE OF isbn_libro, fecha_devolucion ON prestamo
 FOR EACH ROW
 EXECUTE FUNCTION actualizar_disponibles();
 
 DROP TRIGGER IF EXISTS ejemplar_disponibles ON ejemplar;
+-- Recalcula la disponibilidad al crear, borrar o cambiar el estado de un ejemplar.
 CREATE TRIGGER ejemplar_disponibles
 AFTER INSERT OR DELETE OR UPDATE OF isbn_libro, activo ON ejemplar
 FOR EACH ROW
@@ -966,6 +969,7 @@ $$;
 -- Consultas protegidas de personal para el administrador.
 -- No devuelven usuario.contrasena y permiten revisar cuentas inactivas.
 -- ----------------------------------------------------------------------------
+-- Lista cuentas de bibliotecarios y auditores, incluidas las inactivas.
 CREATE OR REPLACE FUNCTION listar_personal()
 RETURNS TABLE (
     documento varchar,
@@ -989,6 +993,7 @@ AS $$
     ORDER BY c.apellidos, c.nombres, c.documento;
 $$;
 
+-- Retorna los datos de una cuenta de personal concreta, sin su contraseña.
 CREATE OR REPLACE FUNCTION obtener_personal(p_documento varchar)
 RETURNS TABLE (
     documento varchar,
@@ -1359,6 +1364,7 @@ $$;
 -- CRUD de libros: las bajas son lógicas; no se borra el historial.
 -- Rol que las ejecuta: biblioteca_bibliotecario.
 -- ----------------------------------------------------------------------------
+-- Crea un libro activo sin ejemplares asociados.
 CREATE OR REPLACE PROCEDURE crear_libro(
     p_isbn varchar,
     p_titulo varchar,
@@ -1382,6 +1388,7 @@ BEGIN
 END;
 $$;
 
+-- Actualiza los datos descriptivos de un libro existente.
 CREATE OR REPLACE PROCEDURE editar_libro(
     p_isbn varchar,
     p_titulo varchar,
@@ -1410,6 +1417,7 @@ $$;
 -- ----------------------------------------------------------------------------
 -- CRUD de ejemplares: la baja lógica conserva las referencias de préstamos.
 -- ----------------------------------------------------------------------------
+-- Crea un ejemplar activo para un libro activo.
 CREATE OR REPLACE PROCEDURE crear_ejemplar(
     p_isbn varchar,
     p_numero smallint,
@@ -1436,6 +1444,7 @@ BEGIN
 END;
 $$;
 
+-- Cambia el estado físico de un ejemplar activo sin préstamo abierto.
 CREATE OR REPLACE PROCEDURE editar_ejemplar(
     p_isbn varchar,
     p_numero smallint,
@@ -1472,6 +1481,7 @@ BEGIN
 END;
 $$;
 
+-- Desactiva un ejemplar sin préstamo abierto y conserva su historial.
 CREATE OR REPLACE PROCEDURE desactivar_ejemplar(
     p_isbn varchar,
     p_numero smallint
@@ -1507,6 +1517,7 @@ BEGIN
 END;
 $$;
 
+-- Reactiva un ejemplar previamente desactivado.
 CREATE OR REPLACE PROCEDURE activar_ejemplar(
     p_isbn varchar,
     p_numero smallint
@@ -1542,7 +1553,7 @@ $$;
 
 
 -- ============================================================================
--- SECCIÓN 7: MANTENIMIENTO DE REPORTES (HITO 5)         Responsable: Carlos
+-- SECCIÓN 7: MANTENIMIENTO DE REPORTES (HITO 5)
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------

@@ -9,6 +9,7 @@ SET search_path TO Biblioteca;
 -- Lector: puede consultar catálogo, pero no tablas, reportes ni escrituras.
 SET ROLE biblioteca_lector;
 SELECT * FROM catalogo;                                                        -- pasa
+SELECT * FROM historial_lector('1000000007');                                 -- pasa
 SELECT * FROM libro;                                                           -- falla: permiso
 SELECT * FROM morosos;                                                         -- falla: permiso
 CALL registrar_prestamo('1000000007', '9784444444444');                       -- falla: permiso
@@ -92,3 +93,11 @@ SELECT refrescar_reporte();                                                    -
 SELECT * FROM prestamo;                                                        -- falla: permiso
 CALL registrar_devolucion(12);                                                -- falla: permiso
 RESET ROLE;
+
+-- Autenticador: puede consultar el registro de inicio de sesión por correo,
+-- pero no leer directamente la tabla de usuarios.
+BEGIN;
+SET ROLE biblioteca_autenticador;
+SELECT * FROM usuario_login('pedro@test.com');                                -- pasa
+SELECT * FROM usuario;                                                        -- falla: permiso
+ROLLBACK;
