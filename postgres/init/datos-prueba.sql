@@ -74,7 +74,6 @@ INSERT INTO prestamo (numero_ejemplar, isbn_libro, documento_usuario, fecha_inic
 =======
 (3, '9786666666666', '1000000006', CURRENT_DATE - 30, CURRENT_DATE - 15, NULL),
 (3, '9787777777777', '1000000006', CURRENT_DATE - 20, CURRENT_DATE - 5, NULL);
->>>>>>> 4e60d9c (actualizar comentarios y pruebas)
 
 
 -- Recalcula el dato derivado libro.ejemplares_disponibles una sola vez
