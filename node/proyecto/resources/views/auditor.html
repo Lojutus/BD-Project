@@ -6,10 +6,12 @@
 <script src="/scripts/api.js"></script>
   <script src="/scripts/datos.js"></script>
   <script src="/scripts/render.js"></script>
+  <script src="/scripts/acciones.js"></script>
 </head>
 <body>
   <h1>Auditor</h1>
   <button id="salir">Cerrar sesión</button>
+  <button id="cargarR">Cargar reportes</button>
   <button id="refrescar">Actualizar reportes</button>
   <p id="mensaje"></p>
 
@@ -49,7 +51,7 @@
     if (requierePerfil('auditor')) {
       document.getElementById('salir').addEventListener('click', cerrarSesion);
       document.getElementById('refrescar').addEventListener('click', () => intentar(refrescar));
-      intentar(cargarReportes);
+      document.getElementById('cargarR').addEventListener('click', () => intentar(cargarReportes));
     }
   </script>
 </body>

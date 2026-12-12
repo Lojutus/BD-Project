@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/login"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "correo": "bibliotecario@test.com",
+      "contrasena": "contrasena_incorrecta"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (401)", function () {
+          pm.response.to.have.status(401);
+      });
+    language: text/javascript
+order: 1000

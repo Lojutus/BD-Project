@@ -1,0 +1,16 @@
+$kind: http-request
+name: POST Registrar devolución de préstamo (con token - 403 prohibido)
+url: "{{baseUrl}}/prestamos/7/devolucion"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (403)", function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 5000

@@ -6,6 +6,7 @@
     <script src="/scripts/api.js"></script>
   <script src="/scripts/datos.js"></script>
   <script src="/scripts/render.js"></script>
+  <script src="/scripts/acciones.js"></script>
 </head>
 <body>
   <h1>Administrador</h1>
@@ -14,7 +15,39 @@
 
   <h2>Personal (bibliotecarios y auditores)</h2>
   <table id="tabla-personal"></table>
-
+  <form id="form-personal-crear">
+  <h3>Crear cuenta de personal</h3>
+  <input name="documento" placeholder="Documento" required>
+  <input name="nombres" placeholder="Nombres" required>
+  <input name="apellidos" placeholder="Apellidos" required>
+  <input name="correo" type="email" placeholder="Correo" required>
+  <input name="telefono" placeholder="Teléfono" required>
+  <input name="contrasena" type="password" placeholder="Contraseña inicial" required>
+  <select name="tipo_usuario" required>
+    <option value="Bibliotecario">Bibliotecario</option>
+    <option value="Auditor">Auditor</option>
+  </select>
+  <button>Crear</button>
+</form>
+<form id="form-personal-editar">
+  <h3>Editar datos de contacto (lo que dejes vacío no cambia)</h3>
+  <input name="documento" placeholder="Documento" required>
+  <input name="nombres" placeholder="Nombres">
+  <input name="apellidos" placeholder="Apellidos">
+  <input name="correo" type="email" placeholder="Correo">
+  <input name="telefono" placeholder="Teléfono">
+  <button>Guardar</button>
+</form>
+<form id="form-personal-desactivar">
+  <h3>Desactivar cuenta</h3>
+  <input name="documento" placeholder="Documento" required>
+  <button>Desactivar</button>
+</form>
+<form id="form-personal-activar">
+  <h3>Activar cuenta</h3>
+  <input name="documento" placeholder="Documento" required>
+  <button>Activar</button>
+</form>
   <script>
     async function cargarPersonal() {
       await traer('personal', '/personal');
@@ -24,6 +57,10 @@
     if (requierePerfil('administrador')) {
       document.getElementById('salir').addEventListener('click', cerrarSesion);
       intentar(cargarPersonal);
+      conectarForm('form-personal-crear',      crearPersonal,      'Cuenta creada',      cargarPersonal);
+      conectarForm('form-personal-editar',     editarPersonal,     'Cuenta actualizada', cargarPersonal);
+      conectarForm('form-personal-desactivar', desactivarPersonal, 'Cuenta desactivada', cargarPersonal);
+      conectarForm('form-personal-activar',    activarPersonal,    'Cuenta activada',    cargarPersonal);
     }
   </script>
 </body>

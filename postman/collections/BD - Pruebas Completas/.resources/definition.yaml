@@ -1,0 +1,5 @@
+$kind: collection
+description: Colección completa de pruebas del proyecto Biblioteca. Organizada por perfil (Bibliotecario, Lector, Administrador, Auditor) y por sección de rutas (Libros, Ejemplares, Lectores, Préstamos, Personal, Reportes), incluyendo todas las operaciones CRUD y combinaciones con token y sin token.
+variables:
+  baseUrl: http://localhost:3000
+  token: ""

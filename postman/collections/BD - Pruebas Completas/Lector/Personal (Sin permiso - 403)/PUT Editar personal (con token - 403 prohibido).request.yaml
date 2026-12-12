@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/personal/2000000102"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "nombres": "Prueba Editado",
+      "apellidos": "Bibliotecario",
+      "correo": "prueba.bibliotecario@test.com",
+      "telefono": "3000000199"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (403)", function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 7000

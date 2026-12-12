@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/lectores"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "documento": "1000000011",
+      "nombres": "Laura",
+      "apellidos": "Prueba",
+      "correo": "laura.prueba@test.com",
+      "telefono": "3000000011",
+      "contrasena": "biblioteca2026"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (403)", function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 1000

@@ -4,13 +4,84 @@
   <meta charset="UTF-8">
   <title>Biblioteca - Bibliotecario</title>
     <script src="/scripts/api.js"></script>
-  <script src="/scripts/datos.js"></script>
-  <script src="/scripts/render.js"></script>
+    <script src="/scripts/datos.js"></script>
+    <script src="/scripts/render.js"></script>
+    <script src="/scripts/acciones.js"></script>
 </head>
 <body>
   <h1>Bibliotecario</h1>
   <button id="salir">Cerrar sesión</button>
   <p id="mensaje"></p>
+  <h2>Acciones sobre libros</h2>
+    <form id="form-libro-crear">
+      <h3>Crear libro</h3>
+      <input name="isbn" placeholder="ISBN (13 dígitos)" required>
+      <input name="titulo" placeholder="Título" required>
+      <input name="autor" placeholder="Autor" required>
+      <input name="categoria" placeholder="Categoría">
+      <input name="anio_publicacion" type="number" placeholder="Año">
+      <button>Crear</button>
+    </form>
+    <form id="form-libro-editar">
+      <h3>Editar libro (lo que dejes vacío queda en blanco)</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <input name="titulo" placeholder="Título" required>
+      <input name="autor" placeholder="Autor" required>
+      <input name="categoria" placeholder="Categoría">
+      <input name="anio_publicacion" type="number" placeholder="Año">
+      <button>Guardar</button>
+    </form>
+    <form id="form-libro-desactivar">
+      <h3>Desactivar libro</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <button>Desactivar</button>
+    </form>
+    <form id="form-libro-activar">
+      <h3>Activar libro</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <button>Activar</button>
+    </form>
+
+    <h2>Acciones sobre ejemplares</h2>
+    <form id="form-ejemplar-crear">
+      <h3>Crear ejemplar</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <input name="numero_ejemplar" type="number" min="1" placeholder="Número" required>
+      <input name="estado_ejemplar" type="number" min="1" max="10" placeholder="Estado 1-10 (10 = nuevo)">
+      <button>Crear</button>
+    </form>
+    <form id="form-ejemplar-editar">
+      <h3>Cambiar estado físico</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <input name="numero_ejemplar" type="number" min="1" placeholder="Número" required>
+      <input name="estado_ejemplar" type="number" min="1" max="10" placeholder="Estado 1-10" required>
+      <button>Guardar</button>
+    </form>
+    <form id="form-ejemplar-desactivar">
+      <h3>Desactivar ejemplar</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <input name="numero_ejemplar" type="number" min="1" placeholder="Número" required>
+      <button>Desactivar</button>
+    </form>
+    <form id="form-ejemplar-activar">
+      <h3>Activar ejemplar</h3>
+      <input name="isbn" placeholder="ISBN" required>
+      <input name="numero_ejemplar" type="number" min="1" placeholder="Número" required>
+      <button>Activar</button>
+    </form>
+
+    <h2>Préstamos</h2>
+    <form id="form-prestamo">
+      <h3>Registrar préstamo</h3>
+      <input name="documento" placeholder="Documento del lector" required>
+      <input name="isbn" placeholder="ISBN" required>
+      <button>Prestar</button>
+    </form>
+    <form id="form-devolucion">
+      <h3>Registrar devolución</h3>
+      <input name="id" type="number" min="1" placeholder="Id del préstamo" required>
+      <button>Devolver</button>
+    </form>
 
   <h2>Libros (activos e inactivos)</h2>
   <table id="tabla-libros"></table>
@@ -39,6 +110,22 @@
         intentar(() => cargarEjemplares(document.getElementById('isbn').value.trim()));
       });
       intentar(cargarLibros);
+      // Tras una acción sobre ejemplares se recargan libros (la disponibilidad
+      // cambia) y los ejemplares del ISBN usado.
+      const recargar = async (c) => { await cargarLibros(); await cargarEjemplares(c.isbn); };
+
+      conectarForm('form-libro-crear',      crearLibro,      'Libro creado',      cargarLibros);
+      conectarForm('form-libro-editar',     editarLibro,     'Libro actualizado', cargarLibros);
+      conectarForm('form-libro-desactivar', desactivarLibro, 'Libro desactivado', cargarLibros);
+      conectarForm('form-libro-activar',    activarLibro,    'Libro activado',    cargarLibros);
+
+      conectarForm('form-ejemplar-crear',      crearEjemplar,      'Ejemplar creado',      recargar);
+      conectarForm('form-ejemplar-editar',     editarEjemplar,     'Ejemplar actualizado', recargar);
+      conectarForm('form-ejemplar-desactivar', desactivarEjemplar, 'Ejemplar desactivado', recargar);
+      conectarForm('form-ejemplar-activar',    activarEjemplar,    'Ejemplar activado',    recargar);
+
+      conectarForm('form-prestamo',   registrarPrestamo,   'Préstamo registrado',   cargarLibros);
+      conectarForm('form-devolucion', registrarDevolucion, 'Devolución registrada', cargarLibros);
     }
   </script>
 </body>

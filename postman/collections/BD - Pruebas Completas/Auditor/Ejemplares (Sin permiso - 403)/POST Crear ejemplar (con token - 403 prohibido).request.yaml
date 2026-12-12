@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/ejemplares"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "isbn": "9786666666666",
+      "numero_ejemplar": 5,
+      "estado_ejemplar": 10
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (403)", function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 1000

@@ -44,3 +44,28 @@ async function intentar(tarea) {
   mostrarMensaje('');
   try { await tarea(); } catch (e) { mostrarMensaje(e.message); }
 }
+// Convierte un <form> en un objeto { nombre: valor }. Omite los campos vacíos.
+function leerForm(form) {
+  const campos = {};
+  for (const [nombre, valor] of new FormData(form)) {
+    const limpio = nombre === 'contrasena' ? valor : valor.trim();  // la clave no se recorta
+    if (limpio !== '') campos[nombre] = limpio;
+  }
+  return campos;
+}
+
+// Al enviar el formulario: lee los campos, ejecuta la acción, y muestra el
+// resultado. `despues` (opcional) recarga las tablas y recibe los mismos campos.
+function conectarForm(idForm, accion, textoExito, despues = null) {
+  const form = document.getElementById(idForm);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    intentar(async () => {
+      const campos = leerForm(form);
+      await accion(campos);
+      form.reset();
+      if (despues) await despues(campos);
+      mostrarMensaje(textoExito);
+    });
+  });
+}
