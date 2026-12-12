@@ -1,0 +1,26 @@
+$kind: http-request
+name: POST Consultar Usuario (con token)
+url: "{{baseUrl}}/libros"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "isbn": "9788888888888",
+      "titulo": "La sombra del viento",
+      "autor": "Carlos Ruiz Zafon",
+      "categoria": "Ficcion",
+      "anio_publicacion": 2001
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (201)", function () {
+          pm.response.to.have.status(201);
+      });
+    language: text/javascript
+order: 17851
