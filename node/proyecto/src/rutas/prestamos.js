@@ -122,3 +122,37 @@ rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), asyn
   await req.db.query('CALL registrar_devolucion($1::integer)', [Number(req.params.id.trim())]);
   res.status(204).end();
 });
+/**
+ * @openapi
+ * /prestamos:
+ *   get:
+ *     tags: [Préstamos]
+ *     summary: Consultar los préstamos de un lector
+ *     description: Solo bibliotecario. Devuelve el historial del documento indicado.
+ *     parameters:
+ *       - in: query
+ *         name: documento
+ *         required: true
+ *         schema: { type: string }
+ *         example: '1000000003'
+ *     responses:
+ *       200:
+ *         description: Historial de préstamos del lector
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items: { $ref: '#/components/schemas/HistorialPrestamo' }
+ *       400: { $ref: '#/components/responses/Invalido' }
+ *       401: { $ref: '#/components/responses/NoAutenticado' }
+ *       403: { $ref: '#/components/responses/Prohibido' }
+ */
+rutasPrestamos.get('/prestamos', requiere('bibliotecario'), async (req, res) => {
+  const documento = req.query.documento;
+  if (typeof documento !== 'string' || documento.trim() === '') {
+    return res.status(400).json({ error: 'Se requiere el parámetro documento' });
+  }
+  const { rows } = await req.db.query(
+    'SELECT * FROM historial_lector($1)', [documento.trim()]);
+  res.json(rows);
+});

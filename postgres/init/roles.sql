@@ -142,7 +142,8 @@ GRANT EXECUTE ON FUNCTION Biblioteca.existe_libro(varchar),
                            Biblioteca.listar_libros(),
                            Biblioteca.listar_lectores(),
                            Biblioteca.listar_ejemplares(varchar),
-                           Biblioteca.obtener_ejemplar(varchar, smallint)
+                           Biblioteca.obtener_ejemplar(varchar, smallint),
+                           Biblioteca.historial_lector(varchar)
     TO biblioteca_bibliotecario;
 
 -- 8. Administrador: gestión y consulta protegida de cuentas de personal.

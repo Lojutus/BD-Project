@@ -41,6 +41,12 @@
       <input name="isbn" placeholder="ISBN" required>
       <button>Activar</button>
     </form>
+    <h2>Préstamos de un lector</h2>
+      <form id="form-prestamos-lector">
+        <input name="documento" placeholder="Documento del lector" required>
+        <button>Ver préstamos</button>
+      </form>
+      <table id="tabla-prestamos-lector"></table>
 
     <h2>Acciones sobre ejemplares</h2>
     <form id="form-ejemplar-crear">
@@ -102,13 +108,25 @@
       await traer('ejemplares', '/ejemplares?isbn=' + encodeURIComponent(isbn));
       pintarTabla('tabla-ejemplares', datos.ejemplares);
     }
+    async function cargarPrestamosLector(documento) {
+      await traer('prestamosLector', '/prestamos?documento=' + encodeURIComponent(documento));
+      pintarTabla('tabla-prestamos-lector', datos.prestamosLector);
+    }
 
     if (requierePerfil('bibliotecario')) {
+
       document.getElementById('salir').addEventListener('click', cerrarSesion);
+
       document.getElementById('form-ejemplares').addEventListener('submit', (e) => {
         e.preventDefault();
         intentar(() => cargarEjemplares(document.getElementById('isbn').value.trim()));
       });
+
+      document.getElementById('form-prestamos-lector').addEventListener('submit', (e) => {
+        e.preventDefault();
+        intentar(() => cargarPrestamosLector(leerForm(e.target).documento));
+      });
+      
       intentar(cargarLibros);
       // Tras una acción sobre ejemplares se recargan libros (la disponibilidad
       // cambia) y los ejemplares del ISBN usado.
@@ -127,6 +145,7 @@
       conectarForm('form-prestamo',   registrarPrestamo,   'Préstamo registrado',   cargarLibros);
       conectarForm('form-devolucion', registrarDevolucion, 'Devolución registrada', cargarLibros);
     }
+    
   </script>
 </body>
 </html>
