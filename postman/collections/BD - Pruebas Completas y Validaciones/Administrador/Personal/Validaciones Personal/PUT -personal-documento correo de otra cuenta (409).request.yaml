@@ -1,0 +1,27 @@
+$kind: http-request
+name: PUT /personal/:documento correo de otra cuenta (409)
+url: "{{baseUrl}}/personal/2000000102"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "correo": "maria@test.com"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (409)", function () {
+          pm.response.to.have.status(409);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 23000

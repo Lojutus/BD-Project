@@ -1,0 +1,35 @@
+$kind: http-request
+name: POST /libros año no numérico (400)
+url: "{{baseUrl}}/libros"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "isbn": "9788888888889",
+      "titulo": "Libro Prueba",
+      "autor": "Autor Prueba",
+      "categoria": "Ficcion",
+      "anio_publicacion": "dosmil"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (400)", function () {
+          pm.response.to.have.status(400);
+      });
+      const data = pm.response.json();
+      pm.test("Sin exposición de detalle interno SQL", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+      pm.test("Reporta campos inválidos esperados", function () {
+          pm.expect(data).to.have.property("campos");
+          pm.expect(data.campos).to.have.property("anio_publicacion");
+      });
+    language: text/javascript
+order: 12000

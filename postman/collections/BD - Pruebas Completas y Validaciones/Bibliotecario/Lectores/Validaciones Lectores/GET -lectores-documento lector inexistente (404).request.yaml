@@ -1,0 +1,21 @@
+$kind: http-request
+name: GET /lectores/:documento lector inexistente (404)
+url: "{{baseUrl}}/lectores/9999999999"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (404)", function () {
+          pm.response.to.have.status(404);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 17000

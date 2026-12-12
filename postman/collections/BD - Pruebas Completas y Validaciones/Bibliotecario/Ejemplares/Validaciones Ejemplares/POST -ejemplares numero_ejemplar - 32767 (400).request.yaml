@@ -1,0 +1,33 @@
+$kind: http-request
+name: POST /ejemplares numero_ejemplar > 32767 (400)
+url: "{{baseUrl}}/ejemplares"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "isbn": "9786666666666",
+      "numero_ejemplar": 40000,
+      "estado_ejemplar": 10
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (400)", function () {
+          pm.response.to.have.status(400);
+      });
+      const data = pm.response.json();
+      pm.test("Sin exposición de detalle interno SQL", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+      pm.test("Reporta campos inválidos esperados", function () {
+          pm.expect(data).to.have.property("campos");
+          pm.expect(data.campos).to.have.property("numero_ejemplar");
+      });
+    language: text/javascript
+order: 10000

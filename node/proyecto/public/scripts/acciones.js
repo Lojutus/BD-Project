@@ -22,6 +22,12 @@ const editarLibro      = (c) => enviar('PUT',    `/libros/${seg(c.isbn)}`, c);
 const desactivarLibro  = (c) => enviar('DELETE', `/libros/${seg(c.isbn)}`);
 const activarLibro     = (c) => enviar('PATCH',  `/libros/${seg(c.isbn)}/activar`);
 
+// Lectores (bibliotecario)
+const crearLector      = (c) => enviar('POST',   '/lectores', c);
+const editarLector     = (c) => enviar('PUT',    `/lectores/${seg(c.documento)}`, c);
+const desactivarLector = (c) => enviar('DELETE', `/lectores/${seg(c.documento)}`);
+const activarLector    = (c) => enviar('PATCH',  `/lectores/${seg(c.documento)}/activar`);
+
 // Ejemplares (bibliotecario)
 const crearEjemplar      = (c) => enviar('POST',   '/ejemplares', c);
 const editarEjemplar     = (c) => enviar('PUT',    `/ejemplares/${seg(c.isbn)}/${seg(c.numero_ejemplar)}`, c);

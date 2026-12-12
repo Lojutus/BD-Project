@@ -1,0 +1,27 @@
+$kind: http-request
+name: PUT /personal/:documento cuenta es Lector, no personal (422)
+url: "{{baseUrl}}/personal/1000000001"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "telefono": "3000000288"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (422)", function () {
+          pm.response.to.have.status(422);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 22000

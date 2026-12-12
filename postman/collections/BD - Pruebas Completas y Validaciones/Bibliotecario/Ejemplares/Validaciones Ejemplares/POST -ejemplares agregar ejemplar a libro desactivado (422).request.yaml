@@ -1,0 +1,29 @@
+$kind: http-request
+name: POST /ejemplares agregar ejemplar a libro desactivado (422)
+url: "{{baseUrl}}/ejemplares"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "isbn": "9788888888888",
+      "numero_ejemplar": 1,
+      "estado_ejemplar": 10
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (422)", function () {
+          pm.response.to.have.status(422);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 36000

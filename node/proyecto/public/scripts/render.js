@@ -42,7 +42,7 @@ function mostrarMensaje(texto) {
 // Ejecuta una tarea y muestra en pantalla cualquier error.
 async function intentar(tarea) {
   mostrarMensaje('');
-  try { await tarea(); } catch (e) { mostrarMensaje(e.message); }
+  try { await tarea(); } catch (e) { mostrarMensaje(e); }
 }
 // Convierte un <form> en un objeto { nombre: valor }. Omite los campos vacíos.
 function leerForm(form) {

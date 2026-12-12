@@ -1,0 +1,30 @@
+$kind: http-request
+name: PUT /libros/:isbn libro inexistente (404)
+url: "{{baseUrl}}/libros/9780000000000"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "titulo": "No Existe",
+      "autor": "Nadie",
+      "categoria": "Ficcion",
+      "anio_publicacion": 2020
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (404)", function () {
+          pm.response.to.have.status(404);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 20000

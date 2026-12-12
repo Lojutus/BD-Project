@@ -92,6 +92,7 @@ export function limpiarCadena(valor) {
   return typeof valor === 'string' ? valor.trim() : valor;
 }
 
+
 export function responderSiInvalido(res, campos) {
   const errores = {};
   for (const [campo, mensaje] of Object.entries(campos)) {
@@ -99,9 +100,13 @@ export function responderSiInvalido(res, campos) {
       errores[campo] = mensaje;
     }
   }
-  if (Object.keys(errores).length > 0) {
+  const entradas = Object.entries(errores);
+  if (entradas.length > 0) {
+    const detalle = entradas
+      .map(([campo, mensaje]) => `${campo}: ${mensaje}`)
+      .join(' · ');
     res.status(400).json({
-      error: 'Datos inválidos',
+      error: detalle,
       campos: errores,
     });
     return true;

@@ -1,0 +1,16 @@
+$kind: http-request
+name: GET Consultar historial propio (mis préstamos) (con token - 403 prohibido)
+url: "{{baseUrl}}/prestamos/mis"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (403)", function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 1000

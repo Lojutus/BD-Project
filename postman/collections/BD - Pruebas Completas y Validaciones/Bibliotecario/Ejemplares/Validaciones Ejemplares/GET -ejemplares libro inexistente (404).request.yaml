@@ -1,0 +1,23 @@
+$kind: http-request
+name: GET /ejemplares libro inexistente (404)
+url: "{{baseUrl}}/ejemplares?isbn=9780000000000"
+method: GET
+queryParams:
+  isbn: "9780000000000"
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (404)", function () {
+          pm.response.to.have.status(404);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 21000

@@ -1,0 +1,34 @@
+$kind: http-request
+name: POST /personal cuerpo vacío (400)
+url: "{{baseUrl}}/personal"
+method: POST
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (400)", function () {
+          pm.response.to.have.status(400);
+      });
+      const data = pm.response.json();
+      pm.test("Sin exposición de detalle interno SQL", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+      pm.test("Reporta campos inválidos esperados", function () {
+          pm.expect(data).to.have.property("campos");
+          pm.expect(data.campos).to.have.property("documento");
+          pm.expect(data.campos).to.have.property("nombres");
+          pm.expect(data.campos).to.have.property("apellidos");
+          pm.expect(data.campos).to.have.property("correo");
+          pm.expect(data.campos).to.have.property("telefono");
+          pm.expect(data.campos).to.have.property("contrasena");
+          pm.expect(data.campos).to.have.property("tipo_usuario");
+      });
+    language: text/javascript
+order: 2000

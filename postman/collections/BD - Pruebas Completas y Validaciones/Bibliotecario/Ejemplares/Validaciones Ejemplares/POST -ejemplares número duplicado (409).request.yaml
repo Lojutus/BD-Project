@@ -1,0 +1,28 @@
+$kind: http-request
+name: POST /ejemplares número duplicado (409)
+url: "{{baseUrl}}/ejemplares"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "isbn": "9786666666666",
+      "numero_ejemplar": 4
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (409)", function () {
+          pm.response.to.have.status(409);
+      });
+      const data = pm.response.json();
+      pm.test("Respuesta de error sanitizada (sin detalle SQL)", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+    language: text/javascript
+order: 24000

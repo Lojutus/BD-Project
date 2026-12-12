@@ -1,0 +1,18 @@
+$kind: http-request
+name: GET Buscar libros catálogo (?q=borges) (sin token)
+url: "{{baseUrl}}/libros?q=borges"
+method: GET
+queryParams:
+  q: borges
+auth:
+  type: bearer
+  credentials:
+    token: ""
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (401)", function () {
+          pm.response.to.have.status(401);
+      });
+    language: text/javascript
+order: 4000

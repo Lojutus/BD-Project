@@ -2,9 +2,12 @@
 workspace:
   id: 46974811-b3dd-488c-8ba4-68bc706b4146
 
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
 cloudResources:
   collections:
     ../postman/collections/BD - Pruebas Completas: 4581aa72-760f-4289-9965-ab1da70b6af2
+    ../postman/collections/BD - Pruebas Completas y Validaciones: 290ea69f-1083-4dac-8b6d-ac22ac6a0beb
 
 # All resources in the `postman/` folder are automatically registered in Local View.
 # Point to additional files outside the `postman/` folder to register them individually. Example:

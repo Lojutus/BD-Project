@@ -1,0 +1,34 @@
+$kind: http-request
+name: PUT /libros/:isbn año fuera de rango (400)
+url: "{{baseUrl}}/libros/9783333333333"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "titulo": "Fahrenheit 451",
+      "autor": "Ray Bradbury",
+      "categoria": "Ficcion",
+      "anio_publicacion": 500
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (400)", function () {
+          pm.response.to.have.status(400);
+      });
+      const data = pm.response.json();
+      pm.test("Sin exposición de detalle interno SQL", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+      pm.test("Reporta campos inválidos esperados", function () {
+          pm.expect(data).to.have.property("campos");
+          pm.expect(data.campos).to.have.property("anio_publicacion");
+      });
+    language: text/javascript
+order: 15000

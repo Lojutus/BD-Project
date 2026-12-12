@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/ejemplares/9786666666666/5"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "estado_ejemplar": 8
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (200)", function () {
+          pm.response.to.have.status(200);
+      });
+    language: text/javascript
+order: 7000

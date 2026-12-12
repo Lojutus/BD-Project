@@ -1,0 +1,25 @@
+$kind: http-request
+name: GET /ejemplares/:isbn/:numero número > 32767 (400)
+url: "{{baseUrl}}/ejemplares/9786666666666/40000"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (400)", function () {
+          pm.response.to.have.status(400);
+      });
+      const data = pm.response.json();
+      pm.test("Sin exposición de detalle interno SQL", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+      pm.test("Reporta campos inválidos esperados", function () {
+          pm.expect(data).to.have.property("campos");
+          pm.expect(data.campos).to.have.property("numero");
+      });
+    language: text/javascript
+order: 6000

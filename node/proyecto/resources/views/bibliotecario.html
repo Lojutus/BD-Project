@@ -47,7 +47,36 @@
         <button>Ver préstamos</button>
       </form>
       <table id="tabla-prestamos-lector"></table>
-
+<h2>Acciones sobre lectores</h2>
+  <form id="form-lector-crear">
+    <h3>Crear lector</h3>
+    <input name="documento" placeholder="Documento" required>
+    <input name="nombres" placeholder="Nombres" required>
+    <input name="apellidos" placeholder="Apellidos" required>
+    <input name="correo" type="email" placeholder="Correo" required>
+    <input name="telefono" placeholder="Teléfono">
+    <input name="contrasena" type="password" placeholder="Contraseña inicial" required>
+    <button>Crear</button>
+  </form>
+  <form id="form-lector-editar">
+    <h3>Editar datos de contacto (lo que dejes vacío no cambia)</h3>
+    <input name="documento" placeholder="Documento" required>
+    <input name="nombres" placeholder="Nombres">
+    <input name="apellidos" placeholder="Apellidos">
+    <input name="correo" type="email" placeholder="Correo">
+    <input name="telefono" placeholder="Teléfono">
+    <button>Guardar</button>
+  </form>
+  <form id="form-lector-desactivar">
+    <h3>Desactivar lector</h3>
+    <input name="documento" placeholder="Documento" required>
+    <button>Desactivar</button>
+  </form>
+  <form id="form-lector-activar">
+    <h3>Activar lector</h3>
+    <input name="documento" placeholder="Documento" required>
+    <button>Activar</button>
+  </form>
     <h2>Acciones sobre ejemplares</h2>
     <form id="form-ejemplar-crear">
       <h3>Crear ejemplar</h3>
@@ -144,6 +173,11 @@
 
       conectarForm('form-prestamo',   registrarPrestamo,   'Préstamo registrado',   cargarLibros);
       conectarForm('form-devolucion', registrarDevolucion, 'Devolución registrada', cargarLibros);
+
+      conectarForm('form-lector-crear',      crearLector,      'Lector creado');
+      conectarForm('form-lector-editar',     editarLector,     'Lector actualizado');
+      conectarForm('form-lector-desactivar', desactivarLector, 'Lector desactivado');
+      conectarForm('form-lector-activar',    activarLector,    'Lector activado');        
     }
     
   </script>

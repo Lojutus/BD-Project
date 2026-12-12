@@ -1,0 +1,37 @@
+$kind: http-request
+name: POST /personal correo inválido (400)
+url: "{{baseUrl}}/personal"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "documento": "2000000199",
+      "nombres": "Personal",
+      "apellidos": "Validacion",
+      "correo": "sin-arroba",
+      "telefono": "3000000199",
+      "contrasena": "biblioteca2026",
+      "tipo_usuario": "Bibliotecario"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (400)", function () {
+          pm.response.to.have.status(400);
+      });
+      const data = pm.response.json();
+      pm.test("Sin exposición de detalle interno SQL", function () {
+          pm.expect(data).to.have.property("error");
+          pm.expect(data).to.not.have.property("detalle");
+      });
+      pm.test("Reporta campos inválidos esperados", function () {
+          pm.expect(data).to.have.property("campos");
+          pm.expect(data.campos).to.have.property("correo");
+      });
+    language: text/javascript
+order: 6000

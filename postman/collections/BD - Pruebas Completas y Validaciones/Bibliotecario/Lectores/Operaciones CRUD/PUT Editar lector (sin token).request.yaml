@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/lectores/1000000011"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "nombres": "Laura Editada",
+      "apellidos": "Prueba",
+      "correo": "laura.prueba@test.com",
+      "telefono": "3000000099"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: ""
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status HTTP esperado (401)", function () {
+          pm.response.to.have.status(401);
+      });
+    language: text/javascript
+order: 8000
