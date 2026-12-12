@@ -5,6 +5,15 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { requiere } from '../auth.js';
+import {
+  limpiarCadena,
+  responderSiInvalido,
+  validarContrasena,
+  validarCorreo,
+  validarDocumento,
+  validarTelefono,
+  validarTexto,
+} from '../validaciones.js';
 
 export const rutasLectores = Router();
 
@@ -73,9 +82,12 @@ rutasLectores.get('/lectores', requiere('bibliotecario'), async (req, res) => {
  *       404: { $ref: '#/components/responses/NoEncontrado' }
  */
 rutasLectores.get('/lectores/:documento', requiere('bibliotecario'), async (req, res) => {
+  if (responderSiInvalido(res, { documento: validarDocumento(req.params.documento) })) {
+    return;
+  }
   const { rows } = await req.db.query(
     'CALL obtener_lector($1, NULL, NULL, NULL, NULL, NULL, NULL)',
-    [req.params.documento]);
+    [limpiarCadena(req.params.documento)]);
   res.json(rows[0]);
 });
 
@@ -118,14 +130,28 @@ rutasLectores.get('/lectores/:documento', requiere('bibliotecario'), async (req,
  */
 rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
   const { documento, nombres, apellidos, correo, telefono, contrasena } = req.body ?? {};
-  if (!documento || !nombres || !apellidos || !correo || typeof contrasena !== 'string' || !contrasena) {
-    return res.status(400).json({
-      error: 'Se requieren documento, nombres, apellidos, correo y contrasena' });
+  // Validar formato de entrada ANTES de ejecutar bcrypt.hash o consultar la base.
+  if (responderSiInvalido(res, {
+    documento: validarDocumento(documento),
+    nombres: validarTexto(nombres, 80),
+    apellidos: validarTexto(apellidos, 80),
+    correo: validarCorreo(correo),
+    telefono: validarTelefono(telefono),
+    contrasena: validarContrasena(contrasena),
+  })) {
+    return;
   }
   const hash = await bcrypt.hash(contrasena, 10);
   await req.db.query(
     'CALL crear_lector($1, $2, $3, $4, $5, $6)',
-    [documento, nombres, apellidos, correo, telefono ?? null, hash]);
+    [
+      limpiarCadena(documento),
+      limpiarCadena(nombres),
+      limpiarCadena(apellidos),
+      limpiarCadena(correo),
+      limpiarCadena(telefono),
+      hash,
+    ]);
   res.status(201).end();
 });
 
@@ -164,9 +190,25 @@ rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
  */
 rutasLectores.put('/lectores/:documento', requiere('bibliotecario'), async (req, res) => {
   const { nombres, apellidos, correo, telefono } = req.body ?? {};
+  const errores = {
+    documento: validarDocumento(req.params.documento),
+  };
+  if (nombres !== undefined) errores.nombres = validarTexto(nombres, 80);
+  if (apellidos !== undefined) errores.apellidos = validarTexto(apellidos, 80);
+  if (correo !== undefined) errores.correo = validarCorreo(correo);
+  if (telefono !== undefined) errores.telefono = validarTelefono(telefono);
+  if (responderSiInvalido(res, errores)) {
+    return;
+  }
   await req.db.query(
     'CALL editar_lector($1, $2, $3, $4, $5)',
-    [req.params.documento, nombres ?? null, apellidos ?? null, correo ?? null, telefono ?? null]);
+    [
+      limpiarCadena(req.params.documento),
+      nombres !== undefined ? limpiarCadena(nombres) : null,
+      apellidos !== undefined ? limpiarCadena(apellidos) : null,
+      correo !== undefined ? limpiarCadena(correo) : null,
+      telefono !== undefined ? limpiarCadena(telefono) : null,
+    ]);
   res.status(204).end();
 });
 
@@ -188,7 +230,10 @@ rutasLectores.put('/lectores/:documento', requiere('bibliotecario'), async (req,
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasLectores.delete('/lectores/:documento', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL desactivar_lector($1)', [req.params.documento]);
+  if (responderSiInvalido(res, { documento: validarDocumento(req.params.documento) })) {
+    return;
+  }
+  await req.db.query('CALL desactivar_lector($1)', [limpiarCadena(req.params.documento)]);
   res.status(204).end();
 });
 
@@ -208,6 +253,9 @@ rutasLectores.delete('/lectores/:documento', requiere('bibliotecario'), async (r
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasLectores.patch('/lectores/:documento/activar', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL activar_lector($1)', [req.params.documento]);
+  if (responderSiInvalido(res, { documento: validarDocumento(req.params.documento) })) {
+    return;
+  }
+  await req.db.query('CALL activar_lector($1)', [limpiarCadena(req.params.documento)]);
   res.status(204).end();
 });

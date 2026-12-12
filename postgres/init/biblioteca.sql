@@ -22,7 +22,7 @@ CREATE TABLE libro (
 
 CREATE TABLE ejemplar(
     numero_ejemplar     smallint        NOT NULL CHECK(numero_ejemplar > 0),
-    isbn_libro          varchar(13)     REFERENCES libro(isbn),
+    isbn_libro          varchar(13)     REFERENCES libro(isbn) CHECK (isbn_libro ~ '^[0-9]{13}$'),
     estado_ejemplar     smallint        NOT NULL CHECK(estado_ejemplar BETWEEN 1 AND 10) DEFAULT 10,
     activo              boolean         NOT NULL DEFAULT true,
     PRIMARY KEY         (numero_ejemplar, isbn_libro) 

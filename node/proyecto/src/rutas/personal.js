@@ -5,6 +5,16 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { requiere } from '../auth.js';
+import {
+  limpiarCadena,
+  responderSiInvalido,
+  validarContrasena,
+  validarCorreo,
+  validarDocumento,
+  validarTelefono,
+  validarTexto,
+  validarTipoPersonal,
+} from '../validaciones.js';
 
 export const rutasPersonal = Router();
 
@@ -67,8 +77,11 @@ rutasPersonal.get('/personal', requiere('administrador'), async (req, res) => {
  *       404: { $ref: '#/components/responses/NoEncontrado' }
  */
 rutasPersonal.get('/personal/:documento', requiere('administrador'), async (req, res) => {
+  if (responderSiInvalido(res, { documento: validarDocumento(req.params.documento) })) {
+    return;
+  }
   const { rows } = await req.db.query(
-    'SELECT * FROM obtener_personal($1)', [req.params.documento]);
+    'SELECT * FROM obtener_personal($1)', [limpiarCadena(req.params.documento)]);
   if (rows.length === 0) {
     return res.status(404).json({ error: 'No existe una cuenta de personal con ese documento' });
   }
@@ -117,13 +130,30 @@ rutasPersonal.get('/personal/:documento', requiere('administrador'), async (req,
  */
 rutasPersonal.post('/personal', requiere('administrador'), async (req, res) => {
   const { documento, nombres, apellidos, correo, telefono, contrasena, tipo_usuario } = req.body ?? {};
-  if (typeof contrasena !== 'string' || contrasena === '') {
-    return res.status(400).json({ error: 'Se requiere la contraseña inicial del personal' });
+  // Validar formato de entrada ANTES de ejecutar bcrypt.hash o consultar la base.
+  if (responderSiInvalido(res, {
+    documento: validarDocumento(documento),
+    nombres: validarTexto(nombres, 80),
+    apellidos: validarTexto(apellidos, 80),
+    correo: validarCorreo(correo),
+    telefono: validarTelefono(telefono),
+    contrasena: validarContrasena(contrasena),
+    tipo_usuario: validarTipoPersonal(tipo_usuario),
+  })) {
+    return;
   }
   const hash = await bcrypt.hash(contrasena, 10);
   await req.db.query(
     'CALL crear_personal($1, $2, $3, $4, $5, $6, $7)',
-    [documento, nombres, apellidos, correo, telefono, hash, tipo_usuario]);
+    [
+      limpiarCadena(documento),
+      limpiarCadena(nombres),
+      limpiarCadena(apellidos),
+      limpiarCadena(correo),
+      limpiarCadena(telefono),
+      hash,
+      limpiarCadena(tipo_usuario),
+    ]);
   res.status(201).json({ mensaje: 'Cuenta de personal creada' });
 });
 
@@ -161,9 +191,25 @@ rutasPersonal.post('/personal', requiere('administrador'), async (req, res) => {
  */
 rutasPersonal.put('/personal/:documento', requiere('administrador'), async (req, res) => {
   const { nombres, apellidos, correo, telefono } = req.body ?? {};
+  const errores = {
+    documento: validarDocumento(req.params.documento),
+  };
+  if (nombres !== undefined) errores.nombres = validarTexto(nombres, 80);
+  if (apellidos !== undefined) errores.apellidos = validarTexto(apellidos, 80);
+  if (correo !== undefined) errores.correo = validarCorreo(correo);
+  if (telefono !== undefined) errores.telefono = validarTelefono(telefono);
+  if (responderSiInvalido(res, errores)) {
+    return;
+  }
   await req.db.query(
     'CALL editar_personal($1, $2, $3, $4, $5)',
-    [req.params.documento, nombres ?? null, apellidos ?? null, correo ?? null, telefono ?? null]);
+    [
+      limpiarCadena(req.params.documento),
+      nombres !== undefined ? limpiarCadena(nombres) : null,
+      apellidos !== undefined ? limpiarCadena(apellidos) : null,
+      correo !== undefined ? limpiarCadena(correo) : null,
+      telefono !== undefined ? limpiarCadena(telefono) : null,
+    ]);
   res.json({ mensaje: 'Datos de la cuenta actualizados' });
 });
 
@@ -183,7 +229,10 @@ rutasPersonal.put('/personal/:documento', requiere('administrador'), async (req,
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasPersonal.delete('/personal/:documento', requiere('administrador'), async (req, res) => {
-  await req.db.query('CALL desactivar_personal($1)', [req.params.documento]);
+  if (responderSiInvalido(res, { documento: validarDocumento(req.params.documento) })) {
+    return;
+  }
+  await req.db.query('CALL desactivar_personal($1)', [limpiarCadena(req.params.documento)]);
   res.status(204).end();
 });
 
@@ -203,6 +252,9 @@ rutasPersonal.delete('/personal/:documento', requiere('administrador'), async (r
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasPersonal.patch('/personal/:documento/activar', requiere('administrador'), async (req, res) => {
-  await req.db.query('CALL activar_personal($1)', [req.params.documento]);
+  if (responderSiInvalido(res, { documento: validarDocumento(req.params.documento) })) {
+    return;
+  }
+  await req.db.query('CALL activar_personal($1)', [limpiarCadena(req.params.documento)]);
   res.status(204).end();
 });

@@ -4,6 +4,13 @@
 // la API no consulta ni modifica directamente la tabla prestamo.
 import { Router } from 'express';
 import { requiere } from '../auth.js';
+import {
+  limpiarCadena,
+  responderSiInvalido,
+  validarDocumento,
+  validarEnteroEnRango,
+  validarIsbn,
+} from '../validaciones.js';
 
 export const rutasPrestamos = Router();
 
@@ -77,7 +84,15 @@ rutasPrestamos.get('/prestamos/mis', requiere('lector'), async (req, res) => {
  */
 rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) => {
   const { documento, isbn } = req.body ?? {};
-  await req.db.query('CALL registrar_prestamo($1, $2)', [documento, isbn]);
+  if (responderSiInvalido(res, {
+    documento: validarDocumento(documento),
+    isbn: validarIsbn(isbn),
+  })) {
+    return;
+  }
+  await req.db.query(
+    'CALL registrar_prestamo($1, $2)',
+    [limpiarCadena(documento), limpiarCadena(isbn)]);
   res.status(201).json({ mensaje: 'Préstamo registrado' });
 });
 
@@ -99,6 +114,11 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL registrar_devolucion($1)', [req.params.id]);
+  if (responderSiInvalido(res, {
+    id: validarEnteroEnRango(req.params.id, 1, 2147483647, 'id de préstamo'),
+  })) {
+    return;
+  }
+  await req.db.query('CALL registrar_devolucion($1::integer)', [Number(req.params.id.trim())]);
   res.status(204).end();
 });

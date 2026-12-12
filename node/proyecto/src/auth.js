@@ -9,6 +9,12 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { pools } from './db.js';
+import {
+  limpiarCadena,
+  responderSiInvalido,
+  validarContrasena,
+  validarCorreo,
+} from './validaciones.js';
 
 const sesiones = new Map();   // token → { correo, documento, perfil }
 
@@ -50,11 +56,15 @@ export const rutasAuth = Router();
  */
 rutasAuth.post('/login', async (req, res) => {
   const { correo, contrasena } = req.body ?? {};
-  if (typeof correo !== 'string' || typeof contrasena !== 'string') {
-    return res.status(400).json({ error: 'Se requieren correo y contrasena' });
+  if (responderSiInvalido(res, {
+    correo: validarCorreo(correo),
+    contrasena: validarContrasena(contrasena),
+  })) {
+    return;
   }
+  const correoLimpio = limpiarCadena(correo);
   const { rows } = await pools.autenticador.query(
-    'SELECT documento_usuario, contrasena, tipo_usuario, activo FROM usuario_login($1)', [correo]);
+    'SELECT documento_usuario, contrasena, tipo_usuario, activo FROM usuario_login($1)', [correoLimpio]);
 
   const perfiles = {
     Lector: 'lector',
@@ -71,7 +81,7 @@ rutasAuth.post('/login', async (req, res) => {
 
   const token = randomUUID();
   const perfil = perfiles[cuenta.tipo_usuario];
-  sesiones.set(token, { correo, documento: cuenta.documento_usuario, perfil });
+  sesiones.set(token, { correo: correoLimpio, documento: cuenta.documento_usuario, perfil });
   res.json({ token, perfil });
 });
 

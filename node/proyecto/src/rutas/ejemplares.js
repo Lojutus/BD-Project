@@ -4,10 +4,14 @@
 // procedimientos autorizados de la base; no accede directamente a la tabla.
 import { Router } from 'express';
 import { requiere } from '../auth.js';
+import {
+  limpiarCadena,
+  responderSiInvalido,
+  validarEnteroEnRango,
+  validarIsbn,
+} from '../validaciones.js';
 
 export const rutasEjemplares = Router();
-
-const ISBN = /^[0-9]{13}$/;
 
 /**
  * @openapi
@@ -57,14 +61,15 @@ const ISBN = /^[0-9]{13}$/;
  */
 rutasEjemplares.get('/ejemplares', requiere('bibliotecario'), async (req, res) => {
   const isbn = req.query.isbn;
-  if (typeof isbn !== 'string' || !ISBN.test(isbn)) {
-    return res.status(400).json({ error: 'Se requiere el parámetro isbn con 13 dígitos' });
+  if (responderSiInvalido(res, { isbn: validarIsbn(isbn) })) {
+    return;
   }
-  const { rows } = await req.db.query('SELECT * FROM listar_ejemplares($1)', [isbn]);
+  const isbnLimpio = limpiarCadena(isbn);
+  const { rows } = await req.db.query('SELECT * FROM listar_ejemplares($1)', [isbnLimpio]);
   if (rows.length === 0) {
-    const libro = await req.db.query('SELECT existe_libro($1) AS existe', [isbn]);
+    const libro = await req.db.query('SELECT existe_libro($1) AS existe', [isbnLimpio]);
     if (!libro.rows[0].existe) {
-      return res.status(404).json({ error: `No existe un libro con ISBN ${isbn}` });
+      return res.status(404).json({ error: `No existe un libro con ISBN ${isbnLimpio}` });
     }
   }
   res.json(rows);
@@ -92,15 +97,14 @@ rutasEjemplares.get('/ejemplares', requiere('bibliotecario'), async (req, res) =
  *       404: { $ref: '#/components/responses/NoEncontrado' }
  */
 rutasEjemplares.get('/ejemplares/:isbn/:numero', requiere('bibliotecario'), async (req, res) => {
-  const { isbn } = req.params;
-  const numeroTexto = req.params.numero.trim();
-  const numero = Number(numeroTexto);
-  if (!ISBN.test(isbn) || !/^[0-9]+$/.test(numeroTexto) ||
-      numero < 1 || numero > 32767) {
-    return res.status(400).json({
-      error: 'El ISBN debe tener 13 dígitos y el número de ejemplar ser un entero positivo',
-    });
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(req.params.isbn),
+    numero: validarEnteroEnRango(req.params.numero, 1, 32767, 'número de ejemplar'),
+  })) {
+    return;
   }
+  const isbn = limpiarCadena(req.params.isbn);
+  const numero = Number(req.params.numero.trim());
   const { rows } = await req.db.query(
     'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbn, numero]);
   if (rows.length === 0) {
@@ -142,31 +146,23 @@ rutasEjemplares.get('/ejemplares/:isbn/:numero', requiere('bibliotecario'), asyn
  */
 rutasEjemplares.post('/ejemplares', requiere('bibliotecario'), async (req, res) => {
   const { isbn, numero_ejemplar, estado_ejemplar } = req.body ?? {};
-  const numeroTexto = String(numero_ejemplar ?? '').trim();
-  const numero = Number(numeroTexto);
-  const estadoTexto = estado_ejemplar === undefined ? '10' : String(estado_ejemplar).trim();
-  const estado = Number(estadoTexto);
-  if (typeof isbn !== 'string' || !ISBN.test(isbn) ||
-      !/^[0-9]+$/.test(numeroTexto) || numero < 1 || numero > 32767 ||
-      !/^[0-9]+$/.test(estadoTexto) || estado < 1 || estado > 10) {
-    return res.status(400).json({
-      error: 'Se requieren isbn (13 dígitos), numero_ejemplar (entero positivo) y, opcionalmente, estado_ejemplar entre 1 y 10',
-    });
+  const estadoValor = estado_ejemplar === undefined ? 10 : estado_ejemplar;
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(isbn),
+    numero_ejemplar: validarEnteroEnRango(numero_ejemplar, 1, 32767, 'número de ejemplar'),
+    estado_ejemplar: validarEnteroEnRango(estadoValor, 1, 10, 'estado del ejemplar'),
+  })) {
+    return;
   }
-  const libro = await req.db.query('SELECT existe_libro($1) AS existe', [isbn]);
-  if (!libro.rows[0].existe) {
-    return res.status(404).json({ error: `No existe un libro con ISBN ${isbn}` });
-  }
-  const existente = await req.db.query(
-    'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbn, numero]);
-  if (existente.rows.length > 0) {
-    return res.status(409).json({ error: `Ya existe el ejemplar ${numero} del libro ${isbn}` });
-  }
+  const isbnLimpio = limpiarCadena(isbn);
+  const numero = Number(String(numero_ejemplar).trim());
+  const estado = Number(String(estadoValor).trim());
+  // La existencia del libro, su estado activo y duplicados se validan atómicamente en crear_ejemplar.
   await req.db.query(
     'CALL crear_ejemplar($1::varchar, $2::smallint, $3::smallint)',
-    [isbn, numero, estado]);
+    [isbnLimpio, numero, estado]);
   const creado = await req.db.query(
-    'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbn, numero]);
+    'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbnLimpio, numero]);
   res.status(201).json(creado.rows[0]);
 });
 
@@ -200,21 +196,17 @@ rutasEjemplares.post('/ejemplares', requiere('bibliotecario'), async (req, res) 
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasEjemplares.put('/ejemplares/:isbn/:numero', requiere('bibliotecario'), async (req, res) => {
-  const { isbn } = req.params;
-  const numeroTexto = req.params.numero.trim();
-  const numero = Number(numeroTexto);
-  const estadoTexto = String(req.body?.estado_ejemplar ?? '').trim();
-  const estado = Number(estadoTexto);
-  if (!ISBN.test(isbn) || !/^[0-9]+$/.test(numeroTexto) ||
-      numero < 1 || numero > 32767 ||
-      !/^[0-9]+$/.test(estadoTexto) || estado < 1 || estado > 10) {
-    return res.status(400).json({ error: 'Se requiere estado_ejemplar entre 1 y 10' });
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(req.params.isbn),
+    numero: validarEnteroEnRango(req.params.numero, 1, 32767, 'número de ejemplar'),
+    estado_ejemplar: validarEnteroEnRango(req.body?.estado_ejemplar, 1, 10, 'estado del ejemplar'),
+  })) {
+    return;
   }
-  const existente = await req.db.query(
-    'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbn, numero]);
-  if (existente.rows.length === 0) {
-    return res.status(404).json({ error: `No existe el ejemplar ${numero} del libro ${isbn}` });
-  }
+  const isbn = limpiarCadena(req.params.isbn);
+  const numero = Number(req.params.numero.trim());
+  const estado = Number(String(req.body.estado_ejemplar).trim());
+  // Existencia, estado activo y préstamos abiertos se validan atómicamente en editar_ejemplar.
   await req.db.query(
     'CALL editar_ejemplar($1::varchar, $2::smallint, $3::smallint)',
     [isbn, numero, estado]);
@@ -243,26 +235,15 @@ rutasEjemplares.put('/ejemplares/:isbn/:numero', requiere('bibliotecario'), asyn
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasEjemplares.delete('/ejemplares/:isbn/:numero', requiere('bibliotecario'), async (req, res) => {
-  const { isbn } = req.params;
-  const numeroTexto = req.params.numero.trim();
-  const numero = Number(numeroTexto);
-  if (!ISBN.test(isbn) || !/^[0-9]+$/.test(numeroTexto) ||
-      numero < 1 || numero > 32767) {
-    return res.status(400).json({
-      error: 'El ISBN debe tener 13 dígitos y el número de ejemplar ser un entero positivo',
-    });
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(req.params.isbn),
+    numero: validarEnteroEnRango(req.params.numero, 1, 32767, 'número de ejemplar'),
+  })) {
+    return;
   }
-  const { rows } = await req.db.query(
-    'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbn, numero]);
-  if (rows.length === 0) {
-    return res.status(404).json({ error: `No existe el ejemplar ${numero} del libro ${isbn}` });
-  }
-  const ejemplar = rows[0];
-  if (!ejemplar.activo) {
-    return res.status(409).json({
-      error: `El ejemplar ${numero} del libro ${isbn} ya está desactivado`,
-    });
-  }
+  const isbn = limpiarCadena(req.params.isbn);
+  const numero = Number(req.params.numero.trim());
+  // Existencia, estado inactivo y préstamos abiertos se validan atómicamente en desactivar_ejemplar.
   await req.db.query(
     'CALL desactivar_ejemplar($1::varchar, $2::smallint)',
     [isbn, numero]);
@@ -288,26 +269,15 @@ rutasEjemplares.delete('/ejemplares/:isbn/:numero', requiere('bibliotecario'), a
  *       409: { $ref: '#/components/responses/Conflicto' }
  */
 rutasEjemplares.patch('/ejemplares/:isbn/:numero/activar', requiere('bibliotecario'), async (req, res) => {
-  const { isbn } = req.params;
-  const numeroTexto = req.params.numero.trim();
-  const numero = Number(numeroTexto);
-  if (!ISBN.test(isbn) || !/^[0-9]+$/.test(numeroTexto) ||
-      numero < 1 || numero > 32767) {
-    return res.status(400).json({
-      error: 'El ISBN debe tener 13 dígitos y el número de ejemplar ser un entero positivo',
-    });
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(req.params.isbn),
+    numero: validarEnteroEnRango(req.params.numero, 1, 32767, 'número de ejemplar'),
+  })) {
+    return;
   }
-  const { rows } = await req.db.query(
-    'SELECT * FROM obtener_ejemplar($1, $2::smallint)', [isbn, numero]);
-  if (rows.length === 0) {
-    return res.status(404).json({ error: `No existe el ejemplar ${numero} del libro ${isbn}` });
-  }
-  const ejemplar = rows[0];
-  if (ejemplar.activo) {
-    return res.status(409).json({
-      error: `El ejemplar ${numero} del libro ${isbn} ya está activo`,
-    });
-  }
+  const isbn = limpiarCadena(req.params.isbn);
+  const numero = Number(req.params.numero.trim());
+  // Existencia y estado activo se validan atómicamente en activar_ejemplar.
   await req.db.query(
     'CALL activar_ejemplar($1::varchar, $2::smallint)',
     [isbn, numero]);

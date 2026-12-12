@@ -32,7 +32,12 @@
       const datos = await res.json();
 
       if (!res.ok) {
-        mensaje.textContent = datos.error;   // "Correo o contraseña incorrectos"
+        const detalles = datos?.campos
+          ? Object.entries(datos.campos).map(([campo, msg]) => `${campo}: ${msg}`).join(' · ')
+          : '';
+        mensaje.textContent = detalles
+          ? `${datos.error} (${detalles})`
+          : (datos.error ?? 'Error al iniciar sesión');
         return;
       }
 

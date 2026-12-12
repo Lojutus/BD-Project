@@ -6,6 +6,13 @@
 // trata siempre como valores, nunca como código.
 import { Router } from 'express';
 import { requiere } from '../auth.js';
+import {
+  limpiarCadena,
+  responderSiInvalido,
+  validarAnio,
+  validarIsbn,
+  validarTexto,
+} from '../validaciones.js';
 
 export const rutasLibros = Router();
 
@@ -50,6 +57,12 @@ export const rutasLibros = Router();
  */
 rutasLibros.get('/libros', requiere('lector', 'bibliotecario'), async (req, res) => {
   const q = req.query.q ?? '';
+  if (typeof q !== 'string' || q.length > 200) {
+    return res.status(400).json({
+      error: 'Datos inválidos',
+      campos: { q: 'El filtro de búsqueda debe ser un texto de máximo 200 caracteres' },
+    });
+  }
   const { rows } = await req.db.query(
     `SELECT * FROM catalogo
      WHERE  titulo ILIKE '%' || $1 || '%' OR autor ILIKE '%' || $1 || '%'
@@ -126,12 +139,24 @@ rutasLibros.get('/libros/gestion', requiere('bibliotecario'), async (req, res) =
  */
 rutasLibros.post('/libros', requiere('bibliotecario'), async (req, res) => {
   const { isbn, titulo, autor, categoria, anio_publicacion } = req.body ?? {};
-  if (!isbn || !titulo || !autor) {
-    return res.status(400).json({ error: 'Se requieren isbn, titulo y autor' });
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(isbn),
+    titulo: validarTexto(titulo, 200),
+    autor: validarTexto(autor, 120),
+    categoria: validarTexto(categoria, 40),
+    anio_publicacion: validarAnio(anio_publicacion),
+  })) {
+    return;
   }
   await req.db.query(
-    'CALL crear_libro($1, $2, $3, $4, $5)',
-    [isbn, titulo, autor, categoria ?? null, anio_publicacion ?? null]);
+    'CALL crear_libro($1, $2, $3, $4, $5::smallint)',
+    [
+      limpiarCadena(isbn),
+      limpiarCadena(titulo),
+      limpiarCadena(autor),
+      limpiarCadena(categoria),
+      Number(String(anio_publicacion).trim()),
+    ]);
   res.status(201).end();
 });
 /**
@@ -151,7 +176,11 @@ rutasLibros.post('/libros', requiere('bibliotecario'), async (req, res) => {
  *       404: { $ref: '#/components/responses/NoEncontrado' }
  */
 rutasLibros.get('/libros/:isbn', requiere('lector', 'bibliotecario'), async (req, res) => {
-  const { rows } = await req.db.query('SELECT * FROM catalogo WHERE isbn = $1', [req.params.isbn]);
+  if (responderSiInvalido(res, { isbn: validarIsbn(req.params.isbn) })) {
+    return;
+  }
+  const { rows } = await req.db.query(
+    'SELECT * FROM catalogo WHERE isbn = $1', [limpiarCadena(req.params.isbn)]);
   if (rows.length === 0) {
     return res.status(404).json({ error: 'No existe un libro activo con ese ISBN' });
   }
@@ -192,12 +221,24 @@ rutasLibros.get('/libros/:isbn', requiere('lector', 'bibliotecario'), async (req
  */
 rutasLibros.put('/libros/:isbn', requiere('bibliotecario'), async (req, res) => {
   const { titulo, autor, categoria, anio_publicacion } = req.body ?? {};
-  if (!titulo || !autor) {
-    return res.status(400).json({ error: 'Se requieren titulo y autor' });
+  if (responderSiInvalido(res, {
+    isbn: validarIsbn(req.params.isbn),
+    titulo: validarTexto(titulo, 200),
+    autor: validarTexto(autor, 120),
+    categoria: validarTexto(categoria, 40),
+    anio_publicacion: validarAnio(anio_publicacion),
+  })) {
+    return;
   }
   await req.db.query(
-    'CALL editar_libro($1, $2, $3, $4, $5)',
-    [req.params.isbn, titulo, autor, categoria ?? null, anio_publicacion ?? null]);
+    'CALL editar_libro($1, $2, $3, $4, $5::smallint)',
+    [
+      limpiarCadena(req.params.isbn),
+      limpiarCadena(titulo),
+      limpiarCadena(autor),
+      limpiarCadena(categoria),
+      Number(String(anio_publicacion).trim()),
+    ]);
   res.status(204).end();
 });
 /**
@@ -216,7 +257,10 @@ rutasLibros.put('/libros/:isbn', requiere('bibliotecario'), async (req, res) => 
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasLibros.delete('/libros/:isbn', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL desactivar_libro($1)', [req.params.isbn]);
+  if (responderSiInvalido(res, { isbn: validarIsbn(req.params.isbn) })) {
+    return;
+  }
+  await req.db.query('CALL desactivar_libro($1)', [limpiarCadena(req.params.isbn)]);
   res.status(204).end();
 });
 /**
@@ -237,7 +281,10 @@ rutasLibros.delete('/libros/:isbn', requiere('bibliotecario'), async (req, res) 
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasLibros.patch('/libros/:isbn/activar', requiere('bibliotecario'), async (req, res) => {
-  await req.db.query('CALL activar_libro($1)', [req.params.isbn]);
+  if (responderSiInvalido(res, { isbn: validarIsbn(req.params.isbn) })) {
+    return;
+  }
+  await req.db.query('CALL activar_libro($1)', [limpiarCadena(req.params.isbn)]);
   res.status(204).end();
 });
 
