@@ -2,19 +2,9 @@
 //
 // Las validaciones de formato viven en la frontera de la API (validaciones.js).
 // Aquí se traducen las excepciones controladas de los procedimientos
-// (P0001, P0002 y 23505 sin constraint crudo) y cualquier error de tabla
-// subyacente, SIN exponer nunca err.detail ni información interna de la base.
-const porCodigo = {
-  '23505': [409, 'Ya existe un registro con ese valor'],                          // unique_violation
-  '23503': [409, 'El registro se relaciona con otro que no existe o que lo usa'], // foreign_key_violation
-  '23514': [400, 'Un valor no cumple una regla de la tabla'],                     // check_violation
-  '23502': [400, 'Falta un dato obligatorio'],                                    // not_null_violation
-  '22P02': [400, 'Un valor no tiene el formato esperado'],                        // invalid_text_representation
-  '22001': [400, 'Un texto es más largo de lo permitido'],                        // string_data_right_truncation
-  '22007': [400, 'Una fecha no tiene el formato esperado'],                       // invalid_datetime_format
-  '42501': [403, 'El rol de la base de datos no tiene permiso'],                  // insufficient_privilege
-};
-
+// (P0001, P0002 y 23505 sin constraint crudo) y únicamente los errores de
+// motor que aún pueden ocurrir en tiempo de ejecución (concurrencia en índices
+// únicos y denegación de privilegios del rol), SIN exponer err.detail.
 export function manejarError(err, req, res, _next) {
   // Error de JSON mal formado en el cuerpo de la petición
   if (err.type === 'entity.parse.failed') {
@@ -31,22 +21,29 @@ export function manejarError(err, req, res, _next) {
     return res.status(404).json({ error: err.message });
   }
 
-  // RAISE EXCEPTION controlado de conflicto/duplicado desde procedimiento (23505 sin constraint de tabla)
-  if (err.code === '23505' && !err.constraint) {
-    return res.status(409).json({ error: err.message });
-  }
-
-  const conocido = porCodigo[err.code];
-  if (conocido) {
-    const [estado, mensaje] = conocido;
-    // Registrar detalles técnicos únicamente en los logs del servidor, nunca en la respuesta HTTP.
-    console.warn('Error SQL controlado:', {
+  // Conflicto/duplicado (23505 -> 409):
+  // - Sin err.constraint: viene de un RAISE EXCEPTION controlado del procedimiento.
+  // - Con err.constraint: condición de carrera contra un índice UNIQUE / PRIMARY KEY.
+  if (err.code === '23505') {
+    if (!err.constraint) {
+      return res.status(409).json({ error: err.message });
+    }
+    console.warn('Conflicto de unicidad en BD:', {
       code: err.code,
       constraint: err.constraint,
       detail: err.detail,
       ruta: `${req.method} ${req.originalUrl}`,
     });
-    return res.status(estado).json({ error: mensaje });
+    return res.status(409).json({ error: 'Ya existe un registro con ese valor' });
+  }
+
+  // Privilegio insuficiente del rol de PostgreSQL (42501 -> 403)
+  if (err.code === '42501') {
+    console.warn('Permiso denegado por rol de BD:', {
+      code: err.code,
+      ruta: `${req.method} ${req.originalUrl}`,
+    });
+    return res.status(403).json({ error: 'El rol de la base de datos no tiene permiso' });
   }
 
   // Cualquier otra cosa es un error interno: se registra en el servidor sin exponer detalles.
