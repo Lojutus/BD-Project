@@ -36,7 +36,9 @@ function pintarTabla(idTabla, filas, columnas = null) {
 }
 
 function mostrarMensaje(texto) {
-  document.getElementById('mensaje').textContent = texto;
+  const mensaje = document.getElementById('mensaje');
+  mensaje.textContent = texto;
+  mensaje.dataset.estado = texto === '' ? '' : (texto instanceof Error ? 'error' : 'ok');
 }
 
 // Ejecuta una tarea y muestra en pantalla cualquier error.

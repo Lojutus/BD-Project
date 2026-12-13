@@ -1,0 +1,301 @@
+/* Estilos de las vistas del sistema de diseño de la biblioteca.
+   Se carga después de /tokens.css. Ningún color suelto: todo sale de var(--token). */
+
+/* ---------- Estructura de página ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-5) var(--space-14);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+/* Todo ocupa el ancho completo; los formularios se reparten en columnas
+   cuando caben, y el título comparte fila con "Cerrar sesión". */
+body > * { flex: 0 0 100%; min-width: 0; }
+body > h1 { flex: 1 1 auto; }
+body > #salir { flex: 0 0 auto; }
+body > form { flex: 1 1 380px; }
+body > button { flex: 0 0 auto; }
+
+body > h1,
+body > #salir,
+body > #tema { align-self: center; }
+
+/* ---------- Títulos ---------- */
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Kicker de marca, como en preview.html */
+h1::before {
+  content: "Biblioteca";
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--accent-text);
+  font-size: 0.7rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+h2 {
+  margin: var(--space-5) 0 0;
+  color: var(--secondary);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+a {
+  color: var(--accent-text);
+}
+
+/* ---------- Avisos ---------- */
+
+#mensaje {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--secondary);
+  border-radius: 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.85rem;
+}
+
+#mensaje[data-estado="ok"] {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  color: var(--accent-text);
+}
+
+#mensaje[data-estado="error"] {
+  background: var(--danger-soft);
+  border-left-color: var(--danger);
+  color: var(--danger-text);
+}
+
+#mensaje:empty { display: none; }
+
+/* ---------- Formularios ---------- */
+
+form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+form > h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--secondary);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* El botón siempre abre su propia fila, alineado a la izquierda. */
+form > button {
+  grid-column: 1;
+  justify-self: start;
+}
+
+/* El login es una sola tarjeta, centrada. */
+body:has(#form-login) {
+  max-width: 480px;
+  padding-top: 14vh;
+}
+
+body:has(#form-login) h1,
+body:has(#form-login) h1::before { text-align: center; }
+
+/* En el login el botón de tema va fijo en la esquina. */
+body:has(#form-login) > #tema {
+  position: fixed;
+  top: var(--space-5);
+  right: var(--space-5);
+}
+
+#form-login { flex: 0 1 100%; grid-template-columns: 1fr; }
+#form-login br { display: none; }
+#form-login > button { grid-column: 1; justify-self: stretch; }
+
+label {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--secondary);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Campos ---------- */
+
+input,
+select {
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+input::placeholder { color: var(--secondary); }
+
+/* Un campo solitario ocupa toda la fila y no deja huecos. */
+form > input:only-of-type,
+form > select:only-of-type { grid-column: 1 / -1; }
+
+input:focus,
+select:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ---------- Botones ---------- */
+
+button {
+  padding: var(--space-2) var(--space-5);
+  background: var(--accent);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  color: var(--on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  transition: filter var(--dur-fast) var(--ease);
+}
+
+button:hover { filter: brightness(1.1); }
+button:active { filter: brightness(0.95); }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+button:disabled {
+  background: var(--secondary-soft);
+  color: var(--secondary);
+  cursor: default;
+}
+
+/* Secundarios: cerrar sesión, cambiar de tema y acciones de consulta del auditor. */
+#salir,
+#tema,
+#cargarR,
+#refrescar {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+#salir:hover,
+#tema:hover,
+#cargarR:hover,
+#refrescar:hover {
+  background: var(--secondary-soft);
+  filter: none;
+}
+
+/* Peligro: desactivar no se pinta con el verde del acento. */
+#form-libro-desactivar button,
+#form-lector-desactivar button,
+#form-ejemplar-desactivar button,
+#form-personal-desactivar button {
+  background: var(--danger);
+}
+
+/* ---------- Tablas ---------- */
+
+table {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-card);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+th {
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  color: var(--secondary);
+  font-size: 0.68rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--text);
+}
+
+tbody tr:hover td { background: var(--accent-soft); }
+
+caption {
+  padding: var(--space-3);
+  color: var(--text-soft);
+  text-align: left;
+}
+
+/* Tabla vacía: solo tiene el caption "Sin datos". */
+table:empty { display: none; }
+
+table:not(:has(tbody)) {
+  background: transparent;
+  border-style: dashed;
+}
+
+/* ---------- Pantallas angostas ---------- */
+
+@media (max-width: 760px) {
+  body {
+    padding: var(--space-5) var(--space-4) var(--space-10);
+  }
+
+  body > form { flex: 1 1 100%; }
+
+  /* En pantallas angostas el título ocupa su fila y los botones la siguiente. */
+  body > h1 { flex: 0 0 100%; }
+  body > #salir,
+  body > #tema { align-self: flex-start; }
+
+  h1 { font-size: 1.35rem; }
+
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    font-size: 0.76rem;
+  }
+}

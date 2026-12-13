@@ -1,0 +1,90 @@
+/* Tokens del sistema de diseño de la biblioteca (paleta blanca y verde).
+   Un solo archivo define colores, tipografía, forma, espaciado y movimiento;
+   estilos.css consume estas variables.
+
+   El acento del tema claro es verde (#0E7A3E) y el tema oscuro usa el mismo
+   verde como relleno, con texto claro. --danger, --danger-text y --danger-soft
+   existen porque la app tiene acciones destructivas (desactivar) y estados de
+   error.
+
+   Contrastes verificados (WCAG 2.1):
+     text sobre bg              10.37:1 claro · 20.65:1 oscuro   (AAA)
+     text-soft sobre bg          6.00:1 claro · 16.34:1 oscuro   (AA/AAA)
+     secondary sobre bg          4.94:1 claro ·  8.84:1 oscuro   (AA/AAA)
+     accent-text sobre bg        6.63:1 claro · 12.23:1 oscuro   (AA/AAA)
+     on-accent sobre accent      5.42:1 en ambos temas           (AA)
+     accent-text sobre surface-raised  5.07:1 claro · 7.89:1 oscuro (AA)
+     border-strong sobre surface 3.46:1 claro ·  3.71:1 oscuro   (UI)
+     danger-text sobre bg        6.54:1 claro ·  7.34:1 oscuro   (AA/AAA)
+
+   Tema: sigue la preferencia del sistema por defecto.
+   Para forzarlo, poner data-theme="light" o data-theme="dark" en <html>.
+   Requiere light-dark(): Chromium 123+, Firefox 120+, Safari 17.5+. */
+
+:root {
+    color-scheme: light dark;
+
+    /* Fondos */
+    --bg: light-dark(#FFFFFF, #000000);
+    --surface: light-dark(#F2F5F2, #131614);
+    --surface-raised: light-dark(#DCE3DC, #293029);
+    --border: light-dark(#C7CEC7, #3A403B);
+    --border-strong: light-dark(#7D857D, #6A736C);
+
+    /* Texto */
+    --text: light-dark(#404040, #FDFDFD);
+    --text-soft: light-dark(#5E655F, #E0E4E0);
+    --secondary: light-dark(#6B726C, #A3AAA4);
+    --secondary-soft: light-dark(#ECF0EC, #1D211E);
+
+    /* Acento: relleno aparte de texto, nunca el mismo token para las dos cosas */
+    --accent: light-dark(#0E7A3E, #0E7A3E);
+    --accent-text: light-dark(#0B6B34, #5FDD8F);
+    --accent-soft: light-dark(#E7F4EB, #0B2414);
+    --on-accent: #FFFFFF;
+    --focus: var(--accent-text);
+
+    /* Peligro / error (no estaba en la base; ver la nota del encabezado) */
+    --danger: light-dark(#B3261E, #A20000);
+    --danger-text: light-dark(#B3261E, #FF6666);
+    --danger-soft: light-dark(#FBEBEA, #2B0808);
+
+    /* Tipografía */
+    --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    --font-sans: Inter, "Segoe UI", system-ui, Arial, Helvetica, sans-serif;
+
+    /* Forma */
+    --radius-pill: 999px;
+    --radius-card: 1rem;
+    --radius-round: 50%;
+
+    /* Espaciado (base 4px) */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-7: 1.75rem;
+    --space-10: 2.5rem;
+    --space-14: 3.5rem;
+    --space-18: 4.5rem;
+    --space-24: 6rem;
+    --space-36: 9rem;
+
+    /* Movimiento */
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --dur-fast: 0.15s;
+    --dur-base: 0.2s;
+}
+
+/* Override manual: gana sobre la preferencia del sistema. */
+:root[data-theme="light"] { color-scheme: only light; }
+:root[data-theme="dark"] { color-scheme: only dark; }
+
+/* Base recomendada */
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+}
