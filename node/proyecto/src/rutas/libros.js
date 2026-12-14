@@ -10,6 +10,7 @@ import {
   limpiarCadena,
   responderSiInvalido,
   validarAnio,
+  validarBusqueda,
   validarIsbn,
   validarTexto,
 } from '../validaciones.js';
@@ -52,17 +53,15 @@ export const rutasLibros = Router();
  *             schema:
  *               type: array
  *               items: { $ref: '#/components/schemas/LibroCatalogo' }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  */
 rutasLibros.get('/libros', requiere('lector', 'bibliotecario'), async (req, res) => {
-  const q = req.query.q ?? '';
-  if (typeof q !== 'string' || q.length > 200) {
-    return res.status(400).json({
-      error: 'Datos inválidos',
-      campos: { q: 'El filtro de búsqueda debe ser un texto de máximo 200 caracteres' },
-    });
+  if (responderSiInvalido(res, { q: validarBusqueda(req.query.q, 200) })) {
+    return;
   }
+  const q = req.query.q ?? '';
   const { rows } = await req.db.query(
     `SELECT * FROM catalogo
      WHERE  titulo ILIKE '%' || $1 || '%' OR autor ILIKE '%' || $1 || '%'
@@ -173,6 +172,7 @@ rutasLibros.post('/libros', requiere('bibliotecario'), async (req, res) => {
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/LibroCatalogo' }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       404: { $ref: '#/components/responses/NoEncontrado' }
  */
 rutasLibros.get('/libros/:isbn', requiere('lector', 'bibliotecario'), async (req, res) => {
@@ -254,6 +254,7 @@ rutasLibros.put('/libros/:isbn', requiere('bibliotecario'), async (req, res) => 
  *       - $ref: '#/components/parameters/Isbn'
  *     responses:
  *       204: { description: Libro dado de baja }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasLibros.delete('/libros/:isbn', requiere('bibliotecario'), async (req, res) => {
@@ -276,6 +277,7 @@ rutasLibros.delete('/libros/:isbn', requiere('bibliotecario'), async (req, res) 
  *       - $ref: '#/components/parameters/Isbn'
  *     responses:
  *       204: { description: Libro activado }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }

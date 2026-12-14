@@ -72,6 +72,7 @@ rutasPersonal.get('/personal', requiere('administrador'), async (req, res) => {
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/Personal' }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       404: { $ref: '#/components/responses/NoEncontrado' }
@@ -184,6 +185,7 @@ rutasPersonal.post('/personal', requiere('administrador'), async (req, res) => {
  *               telefono: { type: string, example: '3008888888' }
  *     responses:
  *       200: { description: Cuenta actualizada }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       409: { $ref: '#/components/responses/Conflicto' }
@@ -224,6 +226,7 @@ rutasPersonal.put('/personal/:documento', requiere('administrador'), async (req,
  *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       204: { description: Cuenta inactivada }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
@@ -247,6 +250,7 @@ rutasPersonal.delete('/personal/:documento', requiere('administrador'), async (r
  *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       204: { description: Cuenta reactivada }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }

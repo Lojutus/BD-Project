@@ -55,6 +55,16 @@ export function validarTexto(valor, maxLen) {
   return null;
 }
 
+export function validarBusqueda(valor, maxLen = 200) {
+  if (valor === undefined) {
+    return null;
+  }
+  if (typeof valor !== 'string' || valor.length > maxLen) {
+    return `El filtro de búsqueda debe ser un texto de máximo ${maxLen} caracteres`;
+  }
+  return null;
+}
+
 export function validarContrasena(valor) {
   if (typeof valor !== 'string' || valor.length === 0 || valor.length > 128) {
     return 'Debe ser una contraseña no vacía (máximo 128 caracteres)';

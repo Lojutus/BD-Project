@@ -111,6 +111,7 @@ rutasPrestamos.post('/prestamos', requiere('bibliotecario'), async (req, res) =>
  *         example: 7
  *     responses:
  *       204: { description: Devolución registrada }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
  */
 rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), async (req, res) => {
@@ -133,7 +134,7 @@ rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), asyn
  *       - in: query
  *         name: documento
  *         required: true
- *         schema: { type: string }
+ *         schema: { type: string, pattern: '^[0-9]{8,10}$' }
  *         example: '1000000003'
  *     responses:
  *       200:
@@ -149,10 +150,10 @@ rutasPrestamos.post('/prestamos/:id/devolucion', requiere('bibliotecario'), asyn
  */
 rutasPrestamos.get('/prestamos', requiere('bibliotecario'), async (req, res) => {
   const documento = req.query.documento;
-  if (typeof documento !== 'string' || documento.trim() === '') {
-    return res.status(400).json({ error: 'Se requiere el parámetro documento' });
+  if (responderSiInvalido(res, { documento: validarDocumento(documento) })) {
+    return;
   }
   const { rows } = await req.db.query(
-    'SELECT * FROM historial_lector($1)', [documento.trim()]);
+    'SELECT * FROM historial_lector($1)', [limpiarCadena(documento)]);
   res.json(rows);
 });

@@ -77,6 +77,7 @@ rutasLectores.get('/lectores', requiere('bibliotecario'), async (req, res) => {
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/Lector' }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       404: { $ref: '#/components/responses/NoEncontrado' }
@@ -184,6 +185,7 @@ rutasLectores.post('/lectores', requiere('bibliotecario'), async (req, res) => {
  *               telefono: { type: string, example: '3001111111' }
  *     responses:
  *       204: { description: Lector actualizado }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
@@ -225,6 +227,7 @@ rutasLectores.put('/lectores/:documento', requiere('bibliotecario'), async (req,
  *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       204: { description: Lector inactivado }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
@@ -248,6 +251,7 @@ rutasLectores.delete('/lectores/:documento', requiere('bibliotecario'), async (r
  *       - $ref: '#/components/parameters/Documento'
  *     responses:
  *       204: { description: Lector activado }
+ *       400: { $ref: '#/components/responses/Invalido' }
  *       401: { $ref: '#/components/responses/NoAutenticado' }
  *       403: { $ref: '#/components/responses/Prohibido' }
  *       422: { $ref: '#/components/responses/ReglaNegocio' }
