@@ -1,59 +1,105 @@
-# `postgres/scripts/`
+# Scripts manuales de PostgreSQL
 
-Scripts SQL sueltos que **no se ejecutan automáticamente** — quedan
-disponibles dentro del contenedor en `/scripts` para correrlos a mano,
-cuantas veces se quiera, sin perder los datos existentes. Útil para
-consultas de una práctica, un `ALTER TABLE`, o probar algo sin tocar el
-esquema inicial.
+Esta carpeta contiene scripts que **no se ejecutan automáticamente**. Se
+montan dentro del contenedor como `/scripts` y pueden repetirse sobre una base
+existente.
+
+## Contenido
+
+| Archivo o carpeta | Función |
+|---|---|
+| `esquema-cargas.sql` | Crea tablas de staging y la bitácora de rechazos |
+| `carga-libros.sql` | Valida y carga libros desde CSV |
+| `carga-lectores.sql` | Valida y carga lectores desde CSV |
+| `datos-prueba-expandido.sql` | Añade un volumen grande de datos de prueba |
+| `normalizacion.sql` | Demuestra el análisis y la corrección de una redundancia |
+| `reportes.sql` | Contiene consultas de reportes |
+| `pruebas-permisos.sql` | Verifica los privilegios de los cinco roles |
+| `pruebas-programacion.sql` | Verifica funciones, procedimientos y triggers |
+| `datos/` | CSV válidos, CSV con errores y datos propios de prueba |
+| `pasado/` | Esquema anterior para probar una migración |
+| `pruebas/` | Pruebas auxiliares y datos mínimos para casos específicos |
+
+## Ejecutar un script
 
 ```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/mi_consulta.sql
+docker compose exec postgres psql \
+  -U biblioteca -d biblioteca -v ON_ERROR_STOP=1 \
+  -f /scripts/reportes.sql
 ```
 
-O entrar a una sesión interactiva de `psql` y ejecutar el `\i` desde ahí:
+También puede abrirse una sesión interactiva:
 
 ```bash
 docker compose exec postgres psql -U biblioteca -d biblioteca
-biblioteca=# \i /scripts/mi_consulta.sql
 ```
 
-# Para cargar los datos de prueba masivos (incluye los de `datos-prueba.sql`, sobre una base recién creada):
+Dentro de `psql`:
+
+```sql
+\i /scripts/reportes.sql
+```
+
+## Carga masiva desde CSV
+
+Primero crea las tablas de staging:
 
 ```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/datos-prueba-expandido.sql
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -v ON_ERROR_STOP=1 -f /scripts/esquema-cargas.sql
 ```
 
-Antes de hacer una carga, se debe correr esquema_cargas.sql:
+Después carga los archivos semilla:
 
 ```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/esquema-cargas.sql
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -v ON_ERROR_STOP=1 -f /scripts/carga-libros.sql
+
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -v ON_ERROR_STOP=1 -f /scripts/carga-lectores.sql
 ```
 
-
-Si se desea cargar los datos de libros_semilla.csv / lectores_semilla.csv ejecute los comandos: 
-```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/carga-libros.sql
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/carga-lectores.sql
-```
-
-Si se desea cargar  los datos de un csv en el esquema diferentes de libros_semilla.csv / lectores_semilla.csv ejecute los siguientes comandos :  
-```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_libros=/scripts/datos/mis_datos.csv -f /scripts/carga-libros.sql    
-docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_lectores=/scripts/datos/mis_datos.csv -f /scripts/carga-lectores.sql    
-```
-
-# Para verificar los privilegios de los cuatro roles después de la inicialización:
+Para usar otros archivos:
 
 ```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/pruebas-permisos.sql
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -v archivo_libros=/scripts/datos/libros_propios.csv \
+  -f /scripts/carga-libros.sql
+
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -v archivo_lectores=/scripts/datos/lectores_propio.csv \
+  -f /scripts/carga-lectores.sql
 ```
 
-# Para ejecutar las pruebas de funciones, procedimientos y triggers:
+Las cargas son transaccionales. Las filas válidas se insertan, las rechazadas
+se registran en `rechazo_carga` y se muestran al final. Los lectores cargados
+reciben como contraseña inicial su documento, almacenado con hash bcrypt.
+
+## Datos de prueba ampliados
+
+`datos-prueba-expandido.sql` incluye los datos base y agrega aproximadamente
+2.000 cuentas, 5.000 libros, 15.000 ejemplares y 300.000 préstamos. Ejecútalo
+solo sobre una base nueva:
 
 ```bash
-docker compose exec postgres psql -U biblioteca -d biblioteca -f /scripts/pruebas-programacion.sql
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -v ON_ERROR_STOP=1 -f /scripts/datos-prueba-expandido.sql
 ```
 
-El archivo contiene errores intencionales marcados como `[DEBE FALLAR]`;
-revisa los comentarios de cada bloque para distinguirlos de fallos inesperados.
+## Verificaciones
 
+```bash
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -f /scripts/pruebas-permisos.sql
+
+docker compose exec postgres psql -U biblioteca -d biblioteca \
+  -f /scripts/pruebas-programacion.sql
+```
+
+Los scripts contienen casos marcados como `[DEBE FALLAR]`. Esos errores forman
+parte de la prueba y deben revisarse junto con los comentarios; no indican
+necesariamente que el script haya fallado.
+
+Consulta los README de [`datos/`](datos/README.md),
+[`pasado/`](pasado/README.md) y [`pruebas/`](pruebas/README.md) para los
+detalles de cada grupo.

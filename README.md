@@ -1,130 +1,107 @@
-# Entorno Docker del proyecto — PostgreSQL + pgAdmin + Node.js (Nota de los estudiantes )
+# Proyecto Biblioteca - Base de datos, API y pruebas
 
-Se tiene este repositorio para trabajar en el proyecto de la biblioteca, aqui se colocaran los scripts
-de las actividades propuestas, tablas e importaciones necesarias y documentacion del proyecto.
-Integrantes del grupo:
+Proyecto académico para diseñar, implementar y probar una base de datos de
+biblioteca con PostgreSQL. El entorno integra PostgreSQL, pgAdmin y una API
+REST en Node.js; cada componente usa el mismo esquema y aplica las reglas del
+negocio desde la base de datos.
 
-Carlos Andrés Meneses Llanten - 2516714
+## Arquitectura
 
-Luis Felipe Velasco Chilito - 2517245
+| Servicio | Función | Dirección |
+|---|---|---|
+| `postgres` | Motor PostgreSQL 16 y esquema `Biblioteca` | `localhost:5432` |
+| `pgadmin` | Administración gráfica de PostgreSQL | `http://localhost:5050` |
+| `node` | API REST, documentación OpenAPI y interfaz web | `http://localhost:3000` |
 
-José David Hurtado Gómez - 2519500
+La API no conecta con PostgreSQL como administrador. Usa cinco roles
+separados: autenticador, lector, bibliotecario, administrador y auditor.
+Cada rol solo puede ejecutar las operaciones autorizadas para su perfil.
 
-Juan Miguel Salcedo Garay - 2538076
+## Estructura del repositorio
 
-## Qué trae
-
-| Servicio | Imagen | Para qué | Puerto en tu máquina |
-|---|---|---|---|
-| `postgres` | `postgres:16` | El motor relacional del curso | `localhost:5432` |
-| `pgadmin` | `dpage/pgadmin4` | Administración gráfica de Postgres | `localhost:5050` |
-| `node` | `node:26-alpine` | Corre el proyecto Node.js de la biblioteca | `localhost:3000` |
-
-## Estructura (lo único que necesitas tocar)
-
-```
-BD-Project/
-├── docker-compose.yml
+```text
+.
 ├── postgres/
-│   ├── init/                 # scripts que corren UNA vez (base vacía) — esquema + datos semilla
-│   ├── scripts/               # scripts sueltos para correr a mano cuando quieras
-│   └── data/                  # ahí vive la base de datos en tu disco (no tocar a mano)
-├── pgadmin/
-│   └── servers.json           # conexión a "postgres" precargada en pgAdmin
-│                               # (la config/sesión de pgAdmin vive en un volumen
-│                               #  Docker nombrado, no en una carpeta visible)
-└── node/
-    ├── docker-entrypoint.sh
-    └── proyecto/               # AQUÍ va el código de tu práctica o proyecto final
+│   ├── init/             # Inicialización automática del esquema y datos
+│   └── scripts/          # Cargas, reportes, migración y pruebas manuales
+├── pgadmin/              # Registro precargado del servidor PostgreSQL
+├── node/proyecto/        # API REST, interfaz web y pruebas HTTP
+├── postman/              # Colecciones de pruebas de la API
+├── curso/                # Materiales y ejercicios de las sesiones
+├── docker-compose.yml    # Orquestación de los tres servicios
+└── .env.example          # Variables configurables del entorno
 ```
 
-Cada subcarpeta tiene su propio `README.md` con el detalle.
+Cada directorio técnico incluye información específica en su propio README.
 
 ## Requisitos
 
-- Docker Desktop (Windows/Mac) o Docker Engine + Docker Compose Plugin (Linux).
-- Verifica con: `docker compose version`.
+- Docker Engine o Docker Desktop.
+- Docker Compose v2 (`docker compose`).
+- Opcional: Postman para ejecutar la colección y REST Client para
+  `node/proyecto/pruebas.http`.
 
-## Primer arranque
+Comprueba la instalación con:
 
-Desde PowerShell, en la carpeta que contiene `BD-Project`:
-
-```powershell
-cd .\BD-Project
-docker compose up -d
+```bash
+docker compose version
 ```
 
-Eso levanta los tres servicios. La primera vez, Postgres ejecuta los
-scripts de `postgres/init/` (si hay alguno) para crear el esquema inicial.
+## Inicio rápido
 
-- **PostgreSQL:** `localhost:5432`, cuenta/clave `biblioteca`, base `biblioteca`.
-- **pgAdmin:** abre `http://localhost:5050` — el servidor "biblioteca -
-  PostgreSQL" ya está precargado, solo pide la contraseña de Postgres
-  (`biblioteca`) la primera vez y luego la recuerda.
-- **Node:** si `node/proyecto/` tiene un `package.json`, tu app queda
-  disponible en `http://localhost:3000` (o el puerto que uses).
+Desde la raíz del repositorio:
 
-## Documentación interactiva de la API Biblioteca
-
-Desde PowerShell, en la carpeta que contiene `BD-Project`, inicia sus
-servicios y revisa que Node termine de arrancar:
-
-```powershell
-cd .\BD-Project
+```bash
 docker compose up -d
 docker compose ps
-docker compose logs -f node
 ```
 
-Cuando los logs indiquen que la API está disponible, abre:
+La primera vez, PostgreSQL ejecuta en orden alfabético los archivos de
+`postgres/init/` y crea el esquema, los datos iniciales, las rutinas y los
+roles. Después abre:
 
-- **Documentación interactiva (Scalar):** http://localhost:3000/docs
-- **Especificación OpenAPI JSON:** http://localhost:3000/openapi.json
+- API: `http://localhost:3000`
+- Documentación Scalar: `http://localhost:3000/docs`
+- OpenAPI JSON: `http://localhost:3000/openapi.json`
+- pgAdmin: `http://localhost:5050`
 
-Si configuraste otro `NODE_PORT`, reemplaza `3000` por ese puerto. Si las
-direcciones no cargan, revisa el estado y los logs de Node con los comandos
-anteriores. Para salir de la vista de logs usa `Ctrl+C`; los contenedores
-siguen ejecutándose.
+Credenciales predeterminadas:
 
-Solo necesitas Postgres y pgAdmin encendidos (por ejemplo, en las semanas de
-SQL puro, sin API)? Levanta solo esos dos:
+| Componente | Usuario | Contraseña |
+|---|---|---|
+| PostgreSQL | `biblioteca` | `biblioteca` |
+| pgAdmin | `estudiante@curso.edu.co` | `biblioteca` |
+
+En pgAdmin, el servidor `biblioteca - PostgreSQL` ya está registrado con el
+host `postgres`, el puerto `5432` y la base `biblioteca`.
+
+## Configuración
+
+Para cambiar puertos o credenciales, copia el archivo de ejemplo:
 
 ```bash
-docker compose up -d postgres pgadmin
+cp .env.example .env
 ```
 
-## Flujo de trabajo típico por práctica
+Los valores disponibles están documentados en `.env.example`. No es necesario
+crear `.env` para usar los valores predeterminados.
 
-**Prácticas de SQL/modelado (solo Postgres + pgAdmin):**
-
-1. Reemplaza los archivos de `postgres/init/` por el `.sql` de la práctica
-   (esquema + datos semilla).
-2. Si ya habías usado el entorno antes, borra los datos para que el init
-   vuelva a correr: `docker compose down && rm -rf postgres/data/*`.
-3. `docker compose up -d postgres pgadmin` y trabaja desde pgAdmin, o por
-   línea de comandos: `docker compose exec postgres psql -U biblioteca -d biblioteca`.
-
-**Prácticas de API REST / proyecto final (Postgres + Node):**
-
-1. Coloca el proyecto Node.js en `node/proyecto/` (ver su README).
-2. `docker compose up -d`.
-3. Edita el código con tu editor normal en tu máquina — el contenedor ve los
-   cambios al instante; si usas `nodemon` en el script `dev`, la app se
-   reinicia sola.
-
-## Comandos que vas a usar seguido
+## Comandos habituales
 
 ```bash
-docker compose up -d              # levantar todo en segundo plano
-docker compose ps                 # ver qué está corriendo
-docker compose logs -f node       # ver logs en vivo de un servicio (postgres | pgadmin | node)
-docker compose exec node sh       # abrir una terminal dentro del contenedor de Node
-docker compose exec postgres psql -U biblioteca -d biblioteca   # abrir psql
-docker compose restart node       # reiniciar Node (p. ej. después de crear package.json)
-docker compose down               # apagar todo (los datos NO se borran)
+docker compose up -d                         # iniciar todos los servicios
+docker compose ps                             # consultar su estado
+docker compose logs -f node                   # seguir los logs de la API
+docker compose logs -f postgres               # seguir los logs de PostgreSQL
+docker compose exec postgres psql -U biblioteca -d biblioteca
+docker compose restart node                   # reiniciar la API
+docker compose down                           # detener servicios; conserva datos
 ```
 
-## Cómo empezar de cero (borrar todo y volver a construir)
+## Reiniciar la base de datos
+
+Los scripts de `postgres/init/` solo se ejecutan cuando el directorio de datos
+está vacío. Para reconstruir el entorno desde cero:
 
 ```bash
 docker compose down
@@ -132,40 +109,30 @@ rm -rf postgres/data/*
 docker compose up -d
 ```
 
-Eso reinicia Postgres desde cero. La configuración de pgAdmin (conexiones
-guardadas) vive aparte, en un volumen de Docker — si también quieres
-reiniciarla: `docker compose down -v` (esto sí borra ese volumen, además de
-parar los contenedores; los datos de Postgres en `postgres/data/` no se
-tocan porque son una carpeta del host, no un volumen).
+> `rm -rf` elimina los datos persistidos. No lo ejecutes si necesitas conservar
+> la información actual.
 
-En Linux, si `rm -rf postgres/data/*` da "Permission denied": Postgres deja
-su carpeta de datos con permisos restringidos (dueño el cuenta interno del
-contenedor), es normal. Bórrala desde dentro de Docker en vez de a mano:
+Si el sistema operativo impide borrar `postgres/data` por permisos:
 
 ```bash
-docker compose run --rm postgres sh -c "rm -rf /var/lib/postgresql/data/*"
+docker compose run --rm postgres sh -c 'rm -rf /var/lib/postgresql/data/*'
+docker compose up -d
 ```
 
-## Preguntas frecuentes
+Para borrar también los volúmenes de pgAdmin y Node:
 
-**¿Pierdo mis datos si apago el computador?**
-No. `postgres/data/` es una carpeta normal en tu disco (bind mount), no algo
-interno de Docker — sobrevive a `docker compose down`, reinicios y
-apagones. Solo se pierde si la borras a propósito (ver arriba). La
-configuración de pgAdmin vive en un volumen de Docker aparte y también
-persiste igual, salvo que corras `docker compose down -v`.
+```bash
+docker compose down -v
+```
 
-**¿Puedo usar el mismo entorno para el proyecto final?**
-Sí, es justo la idea: mismas tres carpetas, mismo `docker-compose.yml`.
-Cambia el contenido de `postgres/init/` y `node/proyecto/` por los del
-proyecto y sigue igual.
+## Flujo de trabajo
 
-**¿Cómo cambio el puerto porque ya tengo algo corriendo en 5432/5050/3000?**
-Copia `.env.example` a `.env` y cambia `POSTGRES_PORT`, `PGADMIN_PORT` o
-`NODE_PORT`. No hace falta tocar `docker-compose.yml`.
+1. Inicia los servicios con `docker compose up -d`.
+2. Usa pgAdmin o `psql` para revisar el esquema y ejecutar consultas.
+3. Ejecuta scripts manuales desde `postgres/scripts/` cuando necesites cargas,
+   reportes o pruebas.
+4. Inicia sesión en la API con una cuenta de `postgres/init/datos-prueba.sql`.
+5. Usa la documentación OpenAPI, Postman o `pruebas.http` para validar rutas.
 
-**¿Cómo conecto mi código Node a Postgres?**
-Desde dentro del contenedor, el host de la base es `postgres` (nombre del
-servicio), no `localhost`. Con la librería `pg`, `new Pool()` sin
-argumentos ya funciona: toma host/cuenta/clave/base de las variables de
-entorno que el `docker-compose.yml` le pasa al contenedor `node`.
+Las cuentas de prueba usan la contraseña `biblioteca2026`. Consulta
+`node/proyecto/README.md` para ver los correos por perfil.
