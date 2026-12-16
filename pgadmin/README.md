@@ -4,6 +4,9 @@ Este directorio contiene `servers.json`, que registra automáticamente la
 conexión al PostgreSQL del entorno Docker. pgAdmin conserva sus sesiones y
 conexiones en un volumen nombrado administrado por Docker.
 
+Ejecuta los comandos desde la raíz de `BD-Project`. Las instrucciones de
+Docker Compose funcionan igual en Windows, macOS y Linux.
+
 ## Acceso
 
 1. Inicia los servicios:
@@ -36,13 +39,15 @@ Los valores pueden modificarse en `.env` antes de iniciar Docker Compose.
 
 ## Restablecer pgAdmin
 
-Si la contraseña o el registro del servidor quedó desactualizado:
+Si la contraseña de acceso web cambió y no la recuerdas, o el registro del
+servidor quedó desactualizado, elimina el volumen de pgAdmin y recréalo:
 
 ```bash
 docker compose down -v --remove-orphans
 docker compose up -d --force-recreate postgres pgadmin
 ```
 
-`docker compose down -v` elimina también los datos guardados por pgAdmin. Si
-solo quieres reconstruir PostgreSQL, consulta el README raíz para preservar
-los datos que necesites.
+`docker compose down -v` elimina los datos guardados por pgAdmin y las
+dependencias de Node. No elimina la base de datos, que está en la carpeta
+`postgres/data/`. Para reinicializar PostgreSQL, sigue el procedimiento del
+README raíz.

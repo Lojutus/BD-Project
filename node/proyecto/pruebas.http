@@ -1,9 +1,12 @@
 # Solicitudes de ejemplo para la API del proyecto Biblioteca.
-# Ejecutar después de iniciar PostgreSQL y Node. Se necesita una cuenta
-# activa en Biblioteca.usuario. Las cuentas semilla usan biblioteca2026.
+# Ejecutar después de iniciar PostgreSQL y Node con los datos de prueba de
+# postgres/init/datos-prueba.sql. Los casos CRUD son stateful: ejecútalos en
+# orden sobre una base de pruebas; algunas mutaciones no se repiten sin reiniciar.
 
 @api = http://localhost:3000
 @isbn = 9786666666666
+@isbnPrueba = 9788888888888
+@documentoLectorPrueba = 1000000099
 @contrasena = biblioteca2026
 
 ### Login lector
@@ -34,16 +37,91 @@ Content-Type: application/json
 
 {"correo": "auditor@test.com", "contrasena": "{{contrasena}}"}
 
+### [ERROR] Login con contraseña incorrecta (401)
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "juan@test.com", "contrasena": "incorrecta"}
+
 ### Catálogo
 GET {{api}}/libros?q=borges
 Authorization: Bearer {{lector.response.body.token}}
+
+### [BIBLIOTECARIO] Listar libros para gestión (incluye inactivos)
+GET {{api}}/libros/gestion
+Authorization: Bearer {{bibliotecario.response.body.token}}
 
 ### Consultar un libro activo por ISBN
 GET {{api}}/libros/{{isbn}}
 Authorization: Bearer {{lector.response.body.token}}
 
+### [LIBROS] Crear libro de prueba (ejecutar antes de los siguientes casos de libro)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbnPrueba}}", "titulo": "Libro de prueba API", "autor": "Autora de Prueba", "categoria": "Pruebas", "anio_publicacion": 2020}
+
+### [LIBROS] ISBN duplicado (409; ejecutar después de crear el libro de prueba)
+POST {{api}}/libros
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"isbn": "{{isbnPrueba}}", "titulo": "Duplicado", "autor": "Autora de Prueba", "categoria": "Pruebas", "anio_publicacion": 2020}
+
+### [LIBROS] Consultar libro recién creado
+GET {{api}}/libros/{{isbnPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Editar libro de prueba
+PUT {{api}}/libros/{{isbnPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"titulo": "Libro de prueba actualizado", "autor": "Autora de Prueba", "categoria": "Pruebas", "anio_publicacion": 2021}
+
+### [LIBROS] Verificar los cambios del libro
+GET {{api}}/libros/{{isbnPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] ISBN con formato inválido (400)
+GET {{api}}/libros/abc
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Desactivar libro de prueba
+DELETE {{api}}/libros/{{isbnPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Libro inactivo no aparece en catálogo (404)
+GET {{api}}/libros/{{isbnPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Reactivar libro de prueba
+PATCH {{api}}/libros/{{isbnPrueba}}/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LIBROS] Consultar libro reactivado
+GET {{api}}/libros/{{isbnPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
 ### Historial del lector autenticado
 GET {{api}}/prestamos/mis
+Authorization: Bearer {{lector.response.body.token}}
+
+### [PRESTAMOS] Consultar historial por documento
+GET {{api}}/prestamos?documento=1000000003
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [PRESTAMOS] Documento de búsqueda inválido (400)
+GET {{api}}/prestamos?documento=abc
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [PRESTAMOS] Documento de búsqueda requerido (400)
+GET {{api}}/prestamos
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [PRESTAMOS] Lector sin permiso para consultar historial ajeno (403)
+GET {{api}}/prestamos?documento=1000000003
 Authorization: Bearer {{lector.response.body.token}}
 
 ### Consultar un lector por documento
@@ -52,6 +130,65 @@ Authorization: Bearer {{bibliotecario.response.body.token}}
 
 ### Listar lectores (incluye inactivos, sin contraseñas)
 GET {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Crear lector de prueba (ejecutar antes de los siguientes casos de lector)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "{{documentoLectorPrueba}}", "nombres": "Lector", "apellidos": "De Prueba", "correo": "lector.prueba@test.com", "telefono": "3000000999", "contrasena": "clave2026"}
+
+### [LECTORES] Iniciar sesión con el lector recién creado
+# @name lectorNuevo
+POST {{api}}/login
+Content-Type: application/json
+
+{"correo": "lector.prueba@test.com", "contrasena": "clave2026"}
+
+### [LECTORES] Consultar lector de prueba
+GET {{api}}/lectores/{{documentoLectorPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Editar datos de contacto
+PUT {{api}}/lectores/{{documentoLectorPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"nombres": "Lector Actualizado", "telefono": "3000000998"}
+
+### [LECTORES] Verificar los cambios del lector
+GET {{api}}/lectores/{{documentoLectorPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Teléfono inválido (400)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000098", "nombres": "Lector", "apellidos": "Invalido", "correo": "lector.invalido@test.com", "telefono": "30000099", "contrasena": "clave2026"}
+
+### [LECTORES] Documento duplicado (409)
+POST {{api}}/lectores
+Authorization: Bearer {{bibliotecario.response.body.token}}
+Content-Type: application/json
+
+{"documento": "1000000001", "nombres": "Lector", "apellidos": "Duplicado", "correo": "lector.duplicado@test.com", "telefono": "3000000997", "contrasena": "clave2026"}
+
+### [LECTORES] Lector inexistente (404)
+GET {{api}}/lectores/9999999999
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Inactivar lector de prueba
+DELETE {{api}}/lectores/{{documentoLectorPrueba}}
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Reactivar lector de prueba
+PATCH {{api}}/lectores/{{documentoLectorPrueba}}/activar
+Authorization: Bearer {{bibliotecario.response.body.token}}
+
+### [LECTORES] Historial del lector nuevo
+GET {{api}}/prestamos?documento={{documentoLectorPrueba}}
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
 ### [ERROR] Lector sin permisos para listar lectores (403)
@@ -66,15 +203,16 @@ POST {{api}}/prestamos
 Authorization: Bearer {{bibliotecario.response.body.token}}
 Content-Type: application/json
 
-{"documento": "1000000003", "isbn": "{{isbn}}"}
+{"documento": "1000000001", "isbn": "{{isbn}}"}
 
 ### Registrar una devolución
-# Reemplazar 1 por el id_prestamo abierto que se desea devolver.
-POST {{api}}/prestamos/1/devolucion
+# En datos-prueba.sql el préstamo 7 está abierto al iniciar una base limpia.
+# Si cambió el historial, obtener el ID con GET /prestamos?documento=1000000003.
+POST {{api}}/prestamos/7/devolucion
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
-### Cerrar sesión
-POST {{api}}/logout
+### [PRESTAMOS] ID de préstamo inválido (400)
+POST {{api}}/prestamos/0/devolucion
 Authorization: Bearer {{bibliotecario.response.body.token}}
 
 ### [AUDITOR] Reportes
@@ -276,3 +414,7 @@ Content-Type: application/json
 ### [EJEMPLARES] Auditor sin permisos (403)
 GET {{api}}/ejemplares?isbn={{isbn}}
 Authorization: Bearer {{auditor.response.body.token}}
+
+### Cerrar sesión (ejecutar al finalizar las pruebas del bibliotecario)
+POST {{api}}/logout
+Authorization: Bearer {{bibliotecario.response.body.token}}

@@ -1,15 +1,64 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
+
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>API de la biblioteca</title>
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/estilos.css">
+  <script src="/scripts/tema.js"></script>
+  <title>Biblioteca - Inicio</title>
 </head>
+
 <body>
-  <h1>API de la biblioteca</h1>
-  <p>La API está corriendo. La documentación interactiva está en <a href="/docs">/docs</a>.</p>
-  <p>Esta carpeta (<code>public/</code>) es donde va la GUI del proyecto: lo que se ponga aquí
-     se sirve desde el mismo servidor que la API, así que el navegador puede llamar a
-     <code>fetch('/libros')</code> sin configurar CORS.</p>
+  <h1>Sistema de gestión</h1>
+
+  <section class="inicio-panel">
+    <p>
+      Plataforma de administración de lectores, personal,catálogo, ejemplares, préstamos y auditoría
+      sobre PostgreSQL con control de acceso por rol.
+    </p>
+    <div class="inicio-acciones" id="acciones-inicio">
+      <a class="boton" href="/login">Iniciar sesión</a>
+      <a class="boton boton-secundario" href="/docs">Documentación API (/docs)</a>
+      <a class="boton boton-secundario" href="/openapi.json">OpenAPI JSON</a>
+    </div>
+  </section>
+
+  <h2>Módulos por perfil</h2>
+  <section class="perfiles-grid">
+    <article class="perfil-card">
+      <h3>Lector</h3>
+      <p>Consulta de catálogo activo, búsqueda por título o autor e historial personal de préstamos.</p>
+    </article>
+    <article class="perfil-card">
+      <h3>Bibliotecario</h3>
+      <p>Gestión de libros, ejemplares y cuentas de lectores, junto con el registro de préstamos y devoluciones.</p>
+    </article>
+    <article class="perfil-card">
+      <h3>Administrador</h3>
+      <p>Creación, edición, activación y baja lógica de cuentas de personal (bibliotecarios y auditores).</p>
+    </article>
+    <article class="perfil-card">
+      <h3>Auditor</h3>
+      <p>Lectura de reportes de uso, cuentas morosas, préstamos en mora y simulación de notificaciones.</p>
+    </article>
+  </section>
+
+  <script>
+    // Si ya hay una sesión activa en el navegador, ofrece volver directo al panel.
+    const token = localStorage.getItem('token');
+    const perfil = localStorage.getItem('perfil');
+    if (token && ['lector', 'bibliotecario', 'administrador', 'auditor'].includes(perfil)) {
+      const irPanel = document.createElement('a');
+      irPanel.className = 'boton';
+      irPanel.href = '/' + perfil;
+      irPanel.textContent = 'Ir a mi panel (' + perfil + ')';
+      const loginLink = document.querySelector('#acciones-inicio a[href="/login"]');
+      loginLink.classList.add('boton-secundario');
+      document.getElementById('acciones-inicio').prepend(irPanel);
+    }
+  </script>
 </body>
+
 </html>

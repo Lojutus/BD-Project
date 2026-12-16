@@ -7529,6 +7529,52 @@
                       }
                     }
                   ]
+                },
+                {
+                  "name": "GET Consultar historial de lector por documento (con token)",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{token}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "url": {
+                      "raw": "{{baseUrl}}/prestamos?documento=1000000011",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "prestamos"
+                      ],
+                      "query": [
+                        {
+                          "key": "documento",
+                          "value": "1000000011"
+                        }
+                      ]
+                    }
+                  },
+                  "response": [],
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.test(\"Status HTTP esperado (200)\", function () {",
+                          "    pm.response.to.have.status(200);",
+                          "});"
+                        ]
+                      }
+                    }
+                  ]
                 }
               ]
             },

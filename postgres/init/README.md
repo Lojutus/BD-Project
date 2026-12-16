@@ -4,6 +4,9 @@ Este directorio contiene los archivos que PostgreSQL ejecuta una sola vez,
 cuando el directorio de datos está vacío. Docker monta esta carpeta en
 `/docker-entrypoint-initdb.d` y ejecuta los archivos en orden alfabético.
 
+Ejecuta los comandos desde la raíz de `BD-Project`. Docker Compose funciona
+igual en Windows, macOS y Linux.
+
 ## Archivos
 
 | Archivo | Función |
@@ -54,10 +57,12 @@ Para volver a ejecutar todos los archivos sobre una base nueva:
 
 ```bash
 docker compose down
-rm -rf postgres/data/*
+docker compose run --rm --entrypoint sh postgres -c "rm -rf /var/lib/postgresql/data/pgdata"
 docker compose up -d postgres
 ```
 
+El segundo comando elimina irreversiblemente la base persistida y se ejecuta
+dentro del contenedor, por lo que no depende del sistema operativo del host.
 No ejecutes estos archivos sobre una base existente sin revisar sus efectos:
 `biblioteca.sql` comienza con `DROP SCHEMA Biblioteca CASCADE` y elimina el
 esquema actual.
@@ -65,9 +70,7 @@ esquema actual.
 Para ejecutar manualmente un archivo individual en una base de desarrollo:
 
 ```bash
-docker compose exec -T postgres psql \
-  -U biblioteca -d biblioteca -v ON_ERROR_STOP=1 \
-  -f /init/programacion.sql
+docker compose exec -T postgres psql -U biblioteca -d biblioteca -v ON_ERROR_STOP=1 -f /init/programacion.sql
 ```
 
 Los datos de prueba usan la contraseña `biblioteca2026` para todas las

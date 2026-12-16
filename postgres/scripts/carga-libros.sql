@@ -1,12 +1,9 @@
--- S14. Carga de libros desde CSV: tabla de paso, validación y rechazos
--- (referencia del profesor; requiere haber corrido S14-esquema-demo.sql)
+-- Carga de libros desde CSV: tabla de paso, validación y rechazos.
 --
--- Uso (desde entorno-docker/, con los CSV en postgres/scripts/datos/):
---   docker compose exec postgres psql -U curso -d curso \
---     -v archivo=/scripts/datos/libros_semilla_con_errores.csv \
---     -f /scripts/S14-carga-libros.sql
+-- Uso desde la raíz de BD-Project:
+--   docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_libros=/scripts/datos/libros_semilla.csv -f /scripts/carga-libros.sql
 --
--- Sin "-v archivo=..." carga /scripts/datos/libros_semilla.csv.
+-- Sin "-v archivo_libros=..." carga /scripts/datos/libros_semilla.csv.
 -- Todo corre en una transacción: si algo falla, no queda nada a medias.
 
 \set ON_ERROR_STOP on
@@ -50,8 +47,11 @@ UPDATE stg_libro SET motivo = CASE
     WHEN isbn = ''                                THEN 'isbn vacío'
     WHEN isbn !~ '^[0-9]{13}$'                    THEN 'isbn no tiene 13 dígitos'
     WHEN titulo = ''                              THEN 'título vacío'
+    WHEN length(titulo) > 200                    THEN 'título excede 200 caracteres'
     WHEN autor = ''                               THEN 'autor vacío'
+    WHEN length(autor) > 120                     THEN 'autor excede 120 caracteres'
     WHEN categoria = ''                           THEN 'categoría vacía'
+    WHEN length(categoria) > 40                  THEN 'categoría excede 40 caracteres'
 
     WHEN anio_publicacion !~ '^-?[0-9]{1,6}$'     THEN 'año no numérico'
     WHEN anio_publicacion::integer NOT BETWEEN 1000 AND 2100
@@ -74,18 +74,36 @@ WHERE motivo IS NULL
                 AND s2.motivo IS NULL
                 AND s2.linea_csv < stg_libro.linea_csv);
 
--- 5. Libros válidos (sin ejemplares_disponibles: lo calcula el trigger)
+-- 5. Crear los libros válidos; la disponibilidad comienza en cero.
 INSERT INTO libro (isbn, titulo, autor, categoria, anio_publicacion)
 SELECT isbn, titulo, autor, categoria, anio_publicacion::smallint
 FROM stg_libro
 WHERE motivo IS NULL;
 
--- 5.1 Un ejemplar físico por cada unidad indicada en el CSV
+-- 5.1 Crear un ejemplar físico por cada unidad indicada en el CSV.
 INSERT INTO ejemplar (numero_ejemplar, isbn_libro, estado_ejemplar, activo)
 SELECT n, s.isbn, 10, true
 FROM stg_libro s
 CROSS JOIN LATERAL generate_series(1, s.ejemplares_disponibles::integer) AS n
 WHERE s.motivo IS NULL;
+
+-- 5.2 Sincronizar la disponibilidad de los libros cargados con sus ejemplares.
+UPDATE libro l
+SET ejemplares_disponibles = (
+    SELECT count(*)
+    FROM ejemplar e
+    WHERE e.isbn_libro = l.isbn
+      AND e.activo
+      AND NOT EXISTS (
+          SELECT 1
+          FROM prestamo p
+          WHERE p.isbn_libro = e.isbn_libro
+            AND p.numero_ejemplar = e.numero_ejemplar
+            AND p.fecha_devolucion IS NULL
+      )
+)
+WHERE l.isbn IN (SELECT isbn FROM stg_libro WHERE motivo IS NULL);
+
 -- 6. Dejar constancia de las rechazadas
 INSERT INTO rechazo_carga (archivo, linea, contenido, motivo)
 SELECT :'archivo_libros', linea_csv, contenido, motivo

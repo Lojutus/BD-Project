@@ -29,8 +29,7 @@ body > form { flex: 1 1 380px; }
 body > button { flex: 0 0 auto; }
 
 body > h1,
-body > #salir,
-body > #tema { align-self: center; }
+body > button { align-self: center; }
 
 /* ---------- Títulos ---------- */
 
@@ -181,24 +180,45 @@ select:focus {
 
 /* ---------- Botones ---------- */
 
-button {
-  padding: var(--space-2) var(--space-5);
-  background: var(--accent);
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  color: var(--on-accent);
+button,
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0.36rem var(--space-3);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  border-radius: 0.375rem;
+  color: var(--accent-text);
   cursor: pointer;
   font: inherit;
-  font-size: 0.85rem;
-  transition: filter var(--dur-fast) var(--ease);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 
-button:hover { filter: brightness(1.1); }
-button:active { filter: brightness(0.95); }
-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button:hover,
+.boton:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button:active,
+.boton:active { opacity: 0.9; }
+
+button:focus-visible,
+.boton:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 button:disabled {
-  background: var(--secondary-soft);
+  background: transparent;
+  border-color: var(--border);
   color: var(--secondary);
   cursor: default;
 }
@@ -207,26 +227,106 @@ button:disabled {
 #salir,
 #tema,
 #cargarR,
-#refrescar {
+#refrescar,
+.boton-secundario {
   background: transparent;
-  border-color: var(--border-strong);
-  color: var(--text);
+  border-color: var(--border);
+  color: var(--text-soft);
 }
 
 #salir:hover,
 #tema:hover,
 #cargarR:hover,
-#refrescar:hover {
+#refrescar:hover,
+.boton-secundario:hover {
   background: var(--secondary-soft);
-  filter: none;
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
-/* Peligro: desactivar no se pinta con el verde del acento. */
+/* Peligro: desactivar usa tinte sutil y solo rellena al pasar el cursor. */
 #form-libro-desactivar button,
 #form-lector-desactivar button,
 #form-ejemplar-desactivar button,
 #form-personal-desactivar button {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 38%, var(--border));
+  color: var(--danger-text);
+}
+
+#form-libro-desactivar button:hover,
+#form-lector-desactivar button:hover,
+#form-ejemplar-desactivar button:hover,
+#form-personal-desactivar button:hover {
   background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-accent);
+}
+
+/* Botones compactos dentro de celdas de tabla. */
+td button,
+.boton-tabla {
+  padding: 0.22rem var(--space-2);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+/* ---------- Portada (index.html) ---------- */
+
+body:has(.inicio-panel) > h1 { order: -2; }
+body:has(.inicio-panel) > #tema { order: -1; }
+
+.inicio-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.inicio-panel p {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--text-soft);
+}
+
+.inicio-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.perfiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: var(--space-4);
+}
+
+.perfil-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.perfil-card h3 {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.74rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.perfil-card p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.82rem;
 }
 
 /* ---------- Tablas ---------- */
@@ -276,6 +376,35 @@ table:not(:has(tbody)) {
   border-style: dashed;
 }
 
+/* Marco contenedor para garantizar que tablas anchas nunca desborden el layout. */
+.tabla-marco {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.tabla-marco:has(table:empty) { display: none; }
+
+.tabla-marco:has(table:not(:has(tbody))) {
+  background: transparent;
+  border-style: dashed;
+}
+
+.tabla-marco > table {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+#tabla-notificacion-mora th,
+#tabla-notificacion-mora td {
+  padding: var(--space-2) var(--space-2);
+}
+
 /* ---------- Pantallas angostas ---------- */
 
 @media (max-width: 760px) {
@@ -297,5 +426,11 @@ table:not(:has(tbody)) {
     max-width: 100%;
     overflow-x: auto;
     font-size: 0.76rem;
+  }
+
+  .tabla-marco > table {
+    display: table;
+    max-width: none;
+    overflow-x: visible;
   }
 }

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,42 +8,83 @@
   <link rel="stylesheet" href="/estilos.css">
   <script src="/scripts/tema.js"></script>
   <title>Biblioteca - Auditor</title>
-<script src="/scripts/api.js"></script>
+  <script src="/scripts/api.js"></script>
   <script src="/scripts/datos.js"></script>
   <script src="/scripts/render.js"></script>
   <script src="/scripts/acciones.js"></script>
 </head>
+
 <body>
   <h1>Auditor</h1>
   <button id="salir">Cerrar sesión</button>
-  <button id="cargarR">Cargar reportes</button>
   <button id="refrescar">Actualizar reportes</button>
   <p id="mensaje"></p>
 
   <h2>Libros más prestados</h2>
-  <table id="tabla-top-prestados"></table>
+  <div class="tabla-marco">
+    <table id="tabla-top-prestados"></table>
+  </div>
 
   <h2>Lectores con más libros leídos</h2>
-  <table id="tabla-top-lectores"></table>
+  <div class="tabla-marco">
+    <table id="tabla-top-lectores"></table>
+  </div>
 
   <h2>Cuentas morosas</h2>
-  <table id="tabla-morosos"></table>
+  <div class="tabla-marco">
+    <table id="tabla-morosos"></table>
+  </div>
 
   <h2>Préstamos en mora</h2>
-  <table id="tabla-notificacion-mora"></table>
+  <div class="tabla-marco">
+    <table id="tabla-notificacion-mora"></table>
+  </div>
 
   <script>
+    function crearBotonNotificacion(fila) {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'boton-tabla';
+      boton.textContent = 'Enviar notificación';
+      boton.addEventListener('click', () => {
+        boton.textContent = 'Enviada ✓';
+        boton.disabled = true;
+        mostrarMensaje(
+          `Notificación simulada enviada a ${fila.nombres} ${fila.apellidos} (${fila.correo}) · "${fila.titulo}" (${fila.dias_mora} días de mora)`
+        );
+      });
+      return boton;
+    }
+
+    const columnasNotificacion = [
+      { campo: 'id_prestamo', titulo: 'id' },
+      { campo: 'documento', titulo: 'documento' },
+      { titulo: 'lector', render: (f) => `${f.nombres} ${f.apellidos}` },
+      { campo: 'correo', titulo: 'correo' },
+      { campo: 'telefono', titulo: 'teléfono' },
+      { campo: 'isbn', titulo: 'isbn' },
+      { titulo: 'libro', render: (f) => `${f.titulo} (ej. ${f.numero_ejemplar})` },
+      { campo: 'fecha_limite', titulo: 'vence' },
+      { campo: 'dias_mora', titulo: 'mora' },
+    ];
+
     const reportes = [
-      { nombre: 'topPrestados',     ruta: '/reportes/top-prestados',     tabla: 'tabla-top-prestados' },
-      { nombre: 'topLectores',      ruta: '/reportes/top-lectores',      tabla: 'tabla-top-lectores' },
-      { nombre: 'morosos',          ruta: '/reportes/morosos',           tabla: 'tabla-morosos' },
-      { nombre: 'notificacionMora', ruta: '/reportes/notificacion-mora', tabla: 'tabla-notificacion-mora' },
+      { nombre: 'topPrestados', ruta: '/reportes/top-prestados', tabla: 'tabla-top-prestados' },
+      { nombre: 'topLectores', ruta: '/reportes/top-lectores', tabla: 'tabla-top-lectores' },
+      { nombre: 'morosos', ruta: '/reportes/morosos', tabla: 'tabla-morosos' },
+      {
+        nombre: 'notificacionMora',
+        ruta: '/reportes/notificacion-mora',
+        tabla: 'tabla-notificacion-mora',
+        columnas: columnasNotificacion,
+        accion: { titulo: 'notificación', render: crearBotonNotificacion }
+      },
     ];
 
     async function cargarReportes() {
       for (const r of reportes) {
         await traer(r.nombre, r.ruta);
-        pintarTabla(r.tabla, datos[r.nombre]);
+        pintarTabla(r.tabla, datos[r.nombre], r.columnas ?? null, r.accion ?? null);
       }
     }
 
@@ -50,13 +92,15 @@
       const res = await api('/reportes/refrescar', { method: 'POST' });
       if (!res.ok) throw new Error('No se pudieron actualizar los reportes');
       await cargarReportes();
+      mostrarMensaje('Reportes actualizados');
     }
 
     if (requierePerfil('auditor')) {
       document.getElementById('salir').addEventListener('click', cerrarSesion);
       document.getElementById('refrescar').addEventListener('click', () => intentar(refrescar));
-      document.getElementById('cargarR').addEventListener('click', () => intentar(cargarReportes));
+      intentar(cargarReportes);
     }
   </script>
 </body>
+
 </html>

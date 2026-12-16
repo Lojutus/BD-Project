@@ -11,17 +11,21 @@ function formatear(valor) {
 
 // columnas es opcional: [{ campo: 'titulo', titulo: 'Título' }, ...]
 // Sin columnas, usa todas las que trae la primera fila.
-function pintarTabla(idTabla, filas, columnas = null) {
+// accionFila es opcional: { titulo: 'Acción', render: (fila) => HTMLElement }
+function pintarTabla(idTabla, filas, columnas = null, accionFila = null) {
   const tabla = document.getElementById(idTabla);
   tabla.replaceChildren();
   if (filas.length === 0) {
     tabla.createCaption().textContent = 'Sin datos';
     return;
   }
-  columnas ??= Object.keys(filas[0]).map((campo) => ({ campo, titulo: campo.replaceAll('_', ' ') }));
+  const cols = [
+    ...(columnas ?? Object.keys(filas[0]).map((campo) => ({ campo, titulo: campo.replaceAll('_', ' ') }))),
+    ...(accionFila ? [accionFila] : []),
+  ];
 
   const cabecera = tabla.createTHead().insertRow();
-  for (const { titulo } of columnas) {
+  for (const { titulo } of cols) {
     const th = document.createElement('th');
     th.textContent = titulo;
     cabecera.append(th);
@@ -29,8 +33,13 @@ function pintarTabla(idTabla, filas, columnas = null) {
   const cuerpo = tabla.createTBody();
   for (const fila of filas) {
     const tr = cuerpo.insertRow();
-    for (const { campo } of columnas) {
-      tr.insertCell().textContent = formatear(fila[campo]);
+    for (const col of cols) {
+      const td = tr.insertCell();
+      if (typeof col.render === 'function') {
+        td.append(col.render(fila));
+      } else {
+        td.textContent = formatear(fila[col.campo]);
+      }
     }
   }
 }
@@ -39,6 +48,10 @@ function mostrarMensaje(texto) {
   const mensaje = document.getElementById('mensaje');
   mensaje.textContent = texto;
   mensaje.dataset.estado = texto === '' ? '' : (texto instanceof Error ? 'error' : 'ok');
+  if (texto !== '') {
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    window.scrollTo({ top: 0, behavior });
+  }
 }
 
 // Ejecuta una tarea y muestra en pantalla cualquier error.

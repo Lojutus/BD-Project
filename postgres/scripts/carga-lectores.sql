@@ -1,6 +1,13 @@
 
+-- Carga lectores desde CSV, crea su cuenta y un usuario activo de tipo Lector.
+-- La contraseña inicial es el documento y se almacena con hash bcrypt.
+--
+-- Uso desde la raíz de BD-Project:
+--   docker compose exec postgres psql -U biblioteca -d biblioteca -v archivo_lectores=/scripts/datos/lectores_semilla.csv -f /scripts/carga-lectores.sql
+--
+-- Si no se especifica archivo_lectores, carga /scripts/datos/lectores_semilla.csv.
 \set ON_ERROR_STOP on
-\if :{?archivo_lectores} 
+\if :{?archivo_lectores}
 \else
     \set archivo_lectores /scripts/datos/lectores_semilla.csv
 \endif
@@ -36,10 +43,13 @@ UPDATE stg_cuenta SET motivo = CASE
     WHEN documento = ''                           THEN 'documento vacío'
     WHEN documento !~ '^[0-9]{8,10}$'             THEN 'documento no numérico o de longitud inválida'
     WHEN nombres = ''                             THEN 'nombres vacío'
+    WHEN length(nombres) > 80                     THEN 'nombres excede 80 caracteres'
     WHEN apellidos = ''                           THEN 'apellidos vacío'
+    WHEN length(apellidos) > 80                    THEN 'apellidos excede 80 caracteres'
     WHEN correo = ''                              THEN 'correo vacío'
     WHEN correo !~ '^[^@ ]+@[^@ ]+\.[^@ ]+$'      THEN 'correo mal formado'
-    WHEN telefono !~ '^[0-9]{7,10}$'              THEN 'teléfono no numérico o de longitud inválida'
+    WHEN length(correo) > 120                     THEN 'correo excede 120 caracteres'
+    WHEN telefono !~ '^[0-9]{10}$'                THEN 'teléfono debe contener exactamente 10 dígitos'
     WHEN EXISTS (SELECT 1 FROM cuenta l WHERE l.documento = stg_cuenta.documento)
                                                   THEN 'documento ya existe'
     WHEN EXISTS (SELECT 1 FROM cuenta l WHERE l.correo = stg_cuenta.correo)
@@ -60,10 +70,9 @@ SELECT documento, nombres, apellidos, correo, telefono
 FROM stg_cuenta
 WHERE motivo IS NULL;
 
--- 5.1. La cuenta de cada lector cargado (contraseña inicial = documento, con hash)
-
-INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario)
-SELECT documento, crypt(documento, gen_salt('bf')), 'Lector'
+-- 5.1. Crear el usuario activo de tipo Lector para cada cuenta cargada.
+INSERT INTO usuario (documento_usuario, contrasena, tipo_usuario, activo)
+SELECT documento, crypt(documento, gen_salt('bf')), 'Lector', true
 FROM stg_cuenta
 WHERE motivo IS NULL;
 

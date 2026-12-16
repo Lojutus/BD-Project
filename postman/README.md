@@ -1,62 +1,59 @@
 # Pruebas de API con Postman
 
-Este directorio contiene las pruebas funcionales y de validación de la API
-Biblioteca. La colección organiza los casos por perfil (`Lector`,
-`Bibliotecario`, `Administrador` y `Auditor`) y verifica operaciones válidas,
-autenticación, permisos RBAC y respuestas de error.
+Este directorio contiene la colección JSON con las pruebas funcionales y de
+validación de la API Biblioteca. Puedes importarla y ejecutarla desde Windows,
+macOS o Linux; Postman funciona igual en los tres sistemas.
 
 ## Archivos
 
-- `BD_Postman_Collection.json`: colección importable en Postman.
-- `collections/`: representación de la colección usada por el workspace de
-  Postman, con solicitudes individuales en YAML.
-- `globals/workspace.globals.yaml`: variables globales del workspace.
-- `.postman/resources.yaml`: configuración de recursos del workspace.
+- `BD_Postman_Collection.json`: colección importable en Postman; contiene
+  todas las solicitudes y sus pruebas.
 
-La colección JSON incluye 439 solicitudes. La representación YAML contiene
-una versión más extensa con 727 solicitudes organizadas por carpetas.
+La colección cubre login, operaciones por perfil, permisos RBAC y validaciones
+de respuestas. Cada solicitud conserva sus pruebas de respuesta.
 
 ## Preparación
 
-1. Inicia PostgreSQL y la API:
+### Usar una base de datos limpia
 
-   ```bash
-   docker compose up -d postgres node
-   ```
+Ejecuta la colección únicamente contra una base de desarrollo recién
+inicializada. Las pruebas crean y modifican libros, lectores y préstamos, así
+que no las ejecutes sobre datos que quieras conservar. Para limpiar y volver a
+inicializar PostgreSQL, ejecuta desde la raíz de `BD-Project`:
 
-2. Confirma que la API responde:
+```bash
+docker compose down
+docker compose run --rm --entrypoint sh postgres -c "rm -rf /var/lib/postgresql/data/pgdata"
+docker compose up -d
+```
 
-   ```bash
-   curl http://localhost:3000/openapi.json
-   ```
+Este procedimiento elimina irreversiblemente los datos persistidos de
+PostgreSQL y los vuelve a crear con los scripts de inicialización. No lo
+ejecutes si necesitas conservar la base. Consulta también
+[`README.md`](../README.md#reiniciar-postgresql).
 
-3. En Postman importa `BD_Postman_Collection.json` o abre el workspace que
-   contiene `collections/`.
+ En Postman selecciona **Import** e importa
+   `BD_Postman_Collection.json`.
 
 La colección usa estas variables:
 
 | Variable | Valor predeterminado | Uso |
 |---|---|---|
 | `baseUrl` | `http://localhost:3000` | URL de la API |
-| `token` | vacío | Token Bearer obtenido al iniciar sesión |
+| `token` | vacío | Token Bearer guardado por el script de login |
+
+Si cambiaste `NODE_PORT` en `.env`, actualiza `baseUrl` con el puerto elegido.
 
 ## Ejecución
 
-1. Ejecuta una solicitud de login del perfil que quieras probar.
-2. Copia el valor `token` de la respuesta a la variable `token`.
-3. Ejecuta una solicitud individual o usa Collection Runner.
+Las solicitudes de login guardan automáticamente el token en la variable de
+colección `token`. Para probar un perfil, ejecuta primero su solicitud de login
+y luego sus solicitudes. También puedes usar **Run collection** para ejecutar
+la colección completa en el orden de las carpetas.
 
 Los casos con/sin token comprueban respuestas `401` y `403`. Las validaciones
-también cubren errores `400`, `404`, `409` y `422`, además de la ausencia de
-detalles SQL en las respuestas.
+cubren errores `400`, `404`, `409` y `422`, además de que las respuestas no
+expongan detalles SQL.
 
-Para ejecutar toda la colección:
-
-- selecciona **Run collection**;
-- conserva el orden de las carpetas de autenticación;
-- usa una base recién inicializada si vas a ejecutar altas, bajas o cambios;
-- revisa los resultados de los tests incluidos en cada solicitud.
-
-Las pruebas modifican datos en varios casos. Ejecutarlas sobre una base
-existente puede alterar libros, lectores, personal y préstamos; usa una base
-de desarrollo o restaura el entorno cuando sea necesario.
+Las pruebas crean y modifican libros, lectores y préstamos. Reinicializa la
+base con los pasos anteriores antes de volver a ejecutar la colección completa.
